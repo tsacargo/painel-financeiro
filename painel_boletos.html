@@ -24,6 +24,7 @@
     --sofisa: #0D9488;
     --transpocred: #8B46D6;
     --original: #C2418F;
+    --inter: #4F46E5;
     --danger: #E30016;
     --warn: #C98A15;
     --radius: 14px;
@@ -305,6 +306,26 @@ const BANKS = {
     ],
     valueCol: "saldodevedor",
     dateCol: "vencimento",
+    productCol: "tipo",
+    filialCol: "filial"
+  },
+  INTER: {
+    color: "var(--inter)",
+    sheetName: "INTER",
+    columns: [
+      { key: "filial", label: "Filial" },
+      { key: "bordero", label: "Borderô" },
+      { key: "titulo", label: "Título" },
+      { key: "tipo", label: "Tipo" },
+      { key: "nome/razaosacado", label: "Sacado" },
+      { key: "cpf/cnpj", label: "CPF/CNPJ" },
+      { key: "vencto", label: "Vencimento", type: "date" },
+      { key: "situacao", label: "Status banco" },
+      { key: "total", label: "Valor", type: "money" },
+      { key: "_situacao", label: "Situação", type: "situacao" }
+    ],
+    valueCol: "total",
+    dateCol: "vencto",
     productCol: "tipo",
     filialCol: "filial"
   }
