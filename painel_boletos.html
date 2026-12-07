@@ -25,6 +25,7 @@
     --transpocred: #8B46D6;
     --original: #C2418F;
     --inter: #4F46E5;
+    --ar3: #0891B2;
     --danger: #E30016;
     --warn: #C98A15;
     --radius: 14px;
@@ -328,6 +329,26 @@ const BANKS = {
     valueCol: "total",
     dateCol: "vencto",
     productCol: "tipo",
+    filialCol: "filial"
+  },
+  AR3: {
+    color: "var(--ar3)",
+    sheetName: "AR3",
+    columns: [
+      { key: "filial", label: "Filial" },
+      { key: "documento", label: "Documento" },
+      { key: "cod.", label: "Cód." },
+      { key: "tipo", label: "Tipo" },
+      { key: "sacado", label: "Sacado" },
+      { key: "vctoorig.", label: "Vcto Orig.", type: "date" },
+      { key: "vencimento", label: "Vencimento", type: "date" },
+      { key: "carteira", label: "Carteira" },
+      { key: "valor", label: "Valor", type: "money" },
+      { key: "_situacao", label: "Situação", type: "situacao" }
+    ],
+    valueCol: "valor",
+    dateCol: "vencimento",
+    productCol: "carteira",
     filialCol: "filial"
   }
 };
