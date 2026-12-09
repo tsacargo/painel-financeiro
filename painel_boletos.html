@@ -26,6 +26,7 @@
     --original: #C2418F;
     --inter: #4F46E5;
     --ar3: #0891B2;
+    --caixa: #64748B;
     --danger: #E30016;
     --warn: #C98A15;
     --radius: 14px;
@@ -350,6 +351,28 @@ const BANKS = {
     dateCol: "vencimento",
     productCol: "carteira",
     filialCol: "filial"
+  },
+  CAIXA: {
+    color: "var(--caixa)",
+    sheetName: "CAIXA",
+    columns: [
+      { key: "beneficiario", label: "Beneficiário" },
+      { key: "cpf/cnpj", label: "CPF/CNPJ" },
+      { key: "pagador", label: "Pagador" },
+      { key: "nossonumero", label: "Nosso Número" },
+      { key: "seunumero", label: "Seu Número" },
+      { key: "datacadastro", label: "Cadastro", type: "date" },
+      { key: "datavencimento", label: "Vencimento", type: "date" },
+      { key: "datapagamento", label: "Pagamento", type: "date" },
+      { key: "valordocumento", label: "Valor", type: "money" },
+      { key: "valorpago", label: "Valor pago", type: "money" },
+      { key: "situacao", label: "Status banco" },
+      { key: "_situacao", label: "Situação", type: "situacao" }
+    ],
+    valueCol: "valordocumento",
+    dateCol: "datavencimento",
+    productCol: "situacao",
+    filialCol: "beneficiario"
   }
 };
 
