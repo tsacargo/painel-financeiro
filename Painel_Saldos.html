@@ -2,6 +2,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Painel de Saldos</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -160,6 +161,13 @@
   #backToTopBtn.show{opacity:1;pointer-events:auto;transform:translateY(0)}
   #backToTopBtn:hover{filter:brightness(1.08)}
   #backToTopBtn svg{width:20px;height:20px}
+  .mov4src{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .mov4src select{border:none;border-radius:8px;padding:6px 10px;font:inherit;font-size:12px;font-weight:600;color:var(--ink);background:#fff;cursor:pointer}
+  .mov4src .lnk{background:none;border:none;color:inherit;opacity:.75;font:inherit;font-size:11px;text-decoration:underline;cursor:pointer;padding:0}
+  .sb-login{display:flex;flex-direction:column;gap:0}
+  .sb-login .err{color:var(--neg);font-size:11.5px;font-weight:600;margin-bottom:6px}
+  .live-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#22c55e;box-shadow:0 0 0 0 rgba(34,197,94,.6);animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(34,197,94,.6)}70%{box-shadow:0 0 0 7px rgba(34,197,94,0)}100%{box-shadow:0 0 0 0 rgba(34,197,94,0)}}
 </style>
 
 <header>
@@ -172,6 +180,21 @@
       <div class="stamp">Competência <b id="st-month">—</b> · último dia <b id="st-date">—</b></div>
       <div class="stamp" id="src-line" style="font-size:11px"></div>
       <div id="sync-status"></div>
+      <div class="mov4src" id="mov4src">
+        <span id="sb-status"></span>
+        <select id="sbMonth" title="Mês exibido" style="display:none"></select>
+        <button class="lnk" id="sbOut" style="display:none" title="Sair da conta do MOV4 neste navegador">sair</button>
+      </div>
+      <details class="sync" id="sbLoginBox" style="display:none">
+        <summary>🔐 Entrar para ler direto do MOV4</summary>
+        <form class="sync-box sb-login" id="sbLogin">
+          <div class="err" id="sbErr"></div>
+          <input id="sbEmail" type="email" autocomplete="username" placeholder="E-mail (o mesmo do MOV4)">
+          <input id="sbPass" type="password" autocomplete="current-password" placeholder="Senha">
+          <div class="row"><button class="btn" type="submit" style="box-shadow:none">Entrar</button></div>
+          <div class="hint">Com o login, o painel lê os saldos que o MOV4 grava ao importar os extratos e se atualiza sozinho a cada gravação. Sem login, continua usando a planilha publicada.</div>
+        </form>
+      </details>
       <details class="sync">
         <summary>⚙ Publicar/ler online</summary>
         <div class="sync-box">
@@ -258,8 +281,8 @@
   </div>
 
   <div class="foot">
-    Painel gerado a partir de <b>Planilha_Saldos_JUNHO.xlsx</b> — cada unidade exibida separadamente, sem consolidar.<br>
-    Para atualizar: edite a planilha, clique em <b>Atualizar planilha</b> (ou arraste o arquivo aqui). <a href="#" id="clearbtn" style="color:var(--muted)">Limpar dados salvos</a>
+    Com login, os saldos vêm direto do <b>MOV4</b> e se atualizam sozinhos sempre que extratos são gravados lá — cada unidade exibida separadamente, sem consolidar.<br>
+    Sem login: use a planilha publicada ou clique em <b>Atualizar planilha</b> (ou arraste o arquivo aqui). <a href="#" id="clearbtn" style="color:var(--muted)">Limpar dados salvos</a>
   </div>
 </div>
 
@@ -486,7 +509,8 @@ function renderTable(d){
 
 function setSource(kind,when){
   const el=document.getElementById('src-line');
-  if(kind==='online')el.innerHTML='Fonte: <b style="color:#2f6df0">planilha publicada online</b>'+(when?' · '+when:'');
+  if(kind==='mov4')el.innerHTML='Fonte: <b style="color:#009035">MOV4 (extratos importados)</b>'+(when?' · '+when:'');
+  else if(kind==='online')el.innerHTML='Fonte: <b style="color:#2f6df0">planilha publicada online</b>'+(when?' · '+when:'');
   else if(kind==='salvos')el.innerHTML='Fonte: <b style="color:#009035">dados salvos</b>'+(when?' · '+when:'');
   else if(kind==='embutidos')el.textContent='Fonte: dados embutidos (padrão)';
   else el.textContent='';
@@ -593,8 +617,10 @@ async function publishOnline(d){
     const j=await res.json().catch(()=>({}));
     if(j&&j.error)throw new Error(j.error);
     syncStatus('ok','✓ publicado — todo o time já vê essa atualização');
+    return true;
   }catch(err){
     syncStatus('err','falha ao publicar: '+(err.message||err));
+    return false;
   }
 }
 document.getElementById('syncUrl').value=loadSyncCfg().url||'';
@@ -603,8 +629,8 @@ document.getElementById('syncSaveBtn').onclick=()=>{
   saveSyncCfg({url:document.getElementById('syncUrl').value.trim(),token:document.getElementById('syncToken').value.trim()});
   fetchOnline();
 };
-// ao abrir a página, tenta ler a fonte online (se configurada) por cima do que já foi renderizado acima
-fetchOnline();
+// ao abrir a página: com login do MOV4 lê do Supabase; sem login, tenta a fonte online (Apps Script)
+// (a chamada fica no fim do script, em sbBoot)
 
 // ─── MOV4: Entradas e Saídas do dia anterior ────────────────────────────────
 const MOV4_KEY='painelSaldosMov4Cfg';
@@ -674,6 +700,7 @@ function yesterdayISO(){
   return `${y.getFullYear()}-${String(y.getMonth()+1).padStart(2,'0')}-${String(y.getDate()).padStart(2,'0')}`;
 }
 async function renderMov4(){
+  if(SB_SESSION){ return renderMov4Sb(); }
   const cfg=loadMov4Cfg();
   const id=extractSheetId(cfg.id);
   if(!id){mov4Status('wait','configure a planilha abaixo');document.getElementById('movDayLabel').textContent='';return;}
@@ -711,10 +738,207 @@ document.getElementById('movSaveBtn').onclick=()=>{
 document.getElementById('movDatePick').value=yesterdayISO();
 document.getElementById('movDatePick').addEventListener('change',renderMov4);
 document.getElementById('movTodayBtn').onclick=()=>{
-  document.getElementById('movDatePick').value=yesterdayISO();
+  document.getElementById('movDatePick').value=SB_SESSION&&SB.lastDate?SB.lastDate:yesterdayISO();
   renderMov4();
 };
-renderMov4();
+
+// ─── Integração automática com o MOV4 (Supabase) ────────────────────────────
+// Os saldos de fechamento gravados no MOV4 (painel_mov4.html) viram as linhas deste painel.
+// Mapeamento conta → coluna: coluna "rotulo_painel" da tabela mov4_contas.
+// Daycoval Vinculada: não entra no MOV4; o saldo vem da tabela mov4_vinculadas (gravada ao importar o extrato da vinculada).
+const SB_URL='https://dtddjmmgkrevyomsopwg.supabase.co';
+const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR0ZGRqbW1na3JldnlvbXNvcHdnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTA1OTE3NjUsImV4cCI6MjEwNjE2Nzc2NX0.qZPj4ctPHK3kzD_v1JOdae1kiPsrsM-P8uu5pH2dHwY';
+const sbc=(window.supabase&&window.supabase.createClient)?window.supabase.createClient(SB_URL,SB_KEY):null;
+let SB_SESSION=null;
+const SB={month:null,lastDate:null,firstDate:null,follow:true,loading:false,pending:false,loadedAt:0,prev:null};
+const SB_UNIT={Log:'LOG',Cargo:'CARGO',Alleanza:'ALLEANZA'};
+const SB_VINC={LOG:'DAYCOVAL LOG VINCULADA',CARGO:'DAYCOVAL CARGO VINCULADA',ALLEANZA:'DAYCOVAL VINCULADA'};
+const SB_COLOR={LOG:'#2f6df0',CARGO:'#0d9488',ALLEANZA:'#8b46d6'};
+const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+const isoAdd=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
+const monthEnd=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);};
+function sbStatus(kind,msg){const el=document.getElementById('sb-status');const cls=kind==='ok'?'ok':kind==='err'?'err':'wait';el.innerHTML=msg?`<span class="pill-status ${cls}">${msg}</span>`:'';}
+async function sbq(b){const{data,error}=await b;if(error)throw error;return data;}
+async function sbAll(mk){let out=[];for(let f=0;;f+=1000){const d=await sbq(mk().range(f,f+999));out=out.concat(d);if(d.length<1000)break;}return out;}
+
+function sbMonthOptions(){
+  const sel=document.getElementById('sbMonth');
+  if(!SB.firstDate||!SB.lastDate){sel.style.display='none';return;}
+  const opts=[];let ym=SB.lastDate.slice(0,7);const first=SB.firstDate.slice(0,7);
+  while(ym>=first){const[y,m]=ym.split('-');opts.push(`<option value="${ym}">${MESES[+m-1]}/${y}</option>`);const d=new Date(Date.UTC(+y,+m-2,1));ym=d.toISOString().slice(0,7);}
+  sel.innerHTML=opts.join('');sel.value=SB.month;sel.style.display='';
+}
+
+async function sbLoad(opts){
+  opts=opts||{};
+  if(!sbc||!SB_SESSION)return false;
+  if(SB.loading){SB.pending=true;return false;}
+  SB.loading=true;
+  if(!opts.quiet)sbStatus('wait','Lendo saldos do MOV4…');
+  try{
+    const [contas,ult,pri]=await Promise.all([
+      sbq(sbc.from('mov4_contas').select('id,empresa,nome,ordem,ativa,rotulo_painel').order('ordem')),
+      sbq(sbc.from('mov4_saldos').select('data').order('data',{ascending:false}).limit(1)),
+      sbq(sbc.from('mov4_saldos').select('data').order('data',{ascending:true}).limit(1))
+    ]);
+    if(!ult.length)throw new Error('o MOV4 ainda não tem saldos gravados');
+    SB.lastDate=ult[0].data;SB.firstDate=pri[0].data;
+    if(SB.follow||!SB.month)SB.month=SB.lastDate.slice(0,7);
+    const ini=SB.month+'-01',fim=monthEnd(SB.month);
+    const [sal,vin]=await Promise.all([
+      sbAll(()=>sbc.from('mov4_saldos').select('data,conta_id,saldo').gte('data',isoAdd(ini,-60)).lte('data',fim).order('data').order('conta_id')),
+      sbAll(()=>sbc.from('mov4_vinculadas').select('data,empresa,saldo').lte('data',fim).order('data'))
+    ]);
+    const ativas=contas.filter(c=>c.ativa);
+    const dates=[...new Set(sal.map(r=>r.data).filter(d=>d>=ini))].sort();
+    if(!dates.length)throw new Error('nenhum saldo gravado em '+SB.month.split('-').reverse().join('/'));
+    // saldo de cada conta em cada dia = último fechamento gravado até o dia (dia sem extrato = sem movimento)
+    const byConta={};sal.forEach(r=>{(byConta[r.conta_id]=byConta[r.conta_id]||[]).push(r);});
+    const at=(list,d)=>{let v=null;if(list)for(const r of list){if(r.data<=d)v=Number(r.saldo);else break;}return v;};
+    const vinBy={};vin.forEach(r=>{(vinBy[r.empresa]=vinBy[r.empresa]||[]).push(r);});
+    const vinAt=(emp,d)=>{let v=null,dt=null;const l=vinBy[emp];if(l)for(const r of l){if(r.data<=d){v=Number(r.saldo);dt=r.data;}else break;}return{v,dt};};
+    // fonte anterior (planilha publicada/salva) só como reserva para a vinculada do mesmo mês ainda sem extrato
+    const prev=SB.prev;
+    const prevVinc=(uname,label,d)=>{if(!prev||!prev.units)return null;const u=prev.units.find(x=>x.name===uname);if(!u)return null;let v=null;
+      for(const r of u.records){if(r.date.slice(0,7)===d.slice(0,7)&&r.date<=d&&r.balances[label]!=null)v=Number(r.balances[label]);}return v;};
+    const counts={};sal.forEach(r=>{if(r.data>=ini&&ativas.some(c=>c.id===r.conta_id))counts[r.data]=(counts[r.data]||0)+1;});
+    // grava no MOV4 a vinculada que só existia na planilha de saldos (uma vez; depois passa a vir do banco)
+    if(prev&&prev.units){const seeds=[];
+      for(const emp of ['Log','Cargo','Alleanza']){const uname=SB_UNIT[emp],u=prev.units.find(x=>x.name===uname);if(!u)continue;
+        const have=new Set((vinBy[emp]||[]).map(r=>r.data));
+        for(const r of u.records){const v=r.balances[SB_VINC[uname]];if(v==null||have.has(r.date)||r.date<SB.firstDate)continue;seeds.push({data:r.date,empresa:emp,saldo:Math.round(Number(v)*100)/100,arquivo:'Planilha de saldos'});}}
+      if(seeds.length){try{await sbq(sbc.from('mov4_vinculadas').upsert(seeds,{onConflict:'data,empresa',ignoreDuplicates:true}));}catch(e){}}}
+    let vincInfo=[];
+    const units=['Log','Cargo','Alleanza'].map(emp=>{
+      const uname=SB_UNIT[emp];
+      const cs=ativas.filter(c=>c.empresa===emp);
+      const banks=[];const cols=[];
+      cs.forEach(c=>{const lab=c.rotulo_painel||c.nome.toUpperCase();banks.push(lab);cols.push({lab,id:c.id});
+        if(/daycoval/i.test(lab)&&!/vincul/i.test(lab)){banks.push(SB_VINC[uname]);cols.push({lab:SB_VINC[uname],vinc:emp});}});
+      if(!banks.includes(SB_VINC[uname])){banks.push(SB_VINC[uname]);cols.push({lab:SB_VINC[uname],vinc:emp});}
+      let lastVincDt=null;
+      const records=dates.map(d=>{const balances={};let tot=0;
+        cols.forEach(col=>{let v;
+          if(col.vinc){const x=vinAt(col.vinc,d);v=x.v;if(x.dt)lastVincDt=x.dt;if(v==null){const pv=prevVinc(uname,col.lab,d);v=pv==null?0:pv;}}
+          else{v=at(byConta[col.id],d);if(v==null)v=0;}
+          v=Math.round(v*100)/100;balances[col.lab]=v;tot+=v;});
+        return{date:d,balances,total:Math.round(tot*100)/100};});
+      vincInfo.push(uname+': '+(lastVincDt?dDM(lastVincDt):'sem extrato'));
+      const oldU=(window.__D&&window.__D.units||[]).find(x=>x.name===uname)||EMBEDDED.units.find(x=>x.name===uname);
+      return{name:uname,color:SB_COLOR[uname],banks,cash:oldU&&oldU.cash||[],records};
+    });
+    const[y,m]=SB.month.split('-');
+    const d={month:MESES[+m-1]+'/'+y,units,source:'mov4'};
+    const keep=document.getElementById('excl-vinc').checked;
+    STATE={unit:STATE.unit||0,hidden:STATE.hidden||new Set(),limDay:null,exclVinc:keep};
+    window.__D=d;DATA=d;render(d);
+    try{localStorage.setItem(KEY,JSON.stringify({savedAt:new Date().toISOString(),data:d}));}catch(e){}
+    setSource('mov4',fmtNow());
+    sbMonthOptions();
+    const ld=dates[dates.length-1],nAt=counts[ld]||0;
+    const parcial=nAt<ativas.length?` · ⚠ ${dDM(ld)} ainda incompleto no MOV4 (${nAt} de ${ativas.length} contas)`:'';
+    sbStatus(parcial?'wait':'ok',`<span class="live-dot"></span> ao vivo do MOV4 · até ${dDMY(ld)}${parcial}`);
+    document.getElementById('sync-status').innerHTML='';
+    document.getElementById('src-line').title='Saldo da Daycoval Vinculada (último extrato importado) — '+vincInfo.join(' · ');
+    SB.loadedAt=Date.now();
+    sbPublish(d);
+    return true;
+  }catch(err){
+    sbStatus('err','MOV4: '+(err.message||err));
+    return false;
+  }finally{
+    SB.loading=false;
+    if(SB.pending){SB.pending=false;setTimeout(()=>sbLoad({quiet:true}),300);}
+  }
+}
+
+// mantém a planilha publicada (Apps Script) igual ao MOV4, para quem abre o painel sem login
+async function sbPublish(d){
+  try{
+    const sig=JSON.stringify(d.units.map(u=>u.records.slice(-3)));
+    const k='painelSaldosPubSig';
+    if(localStorage.getItem(k)===sig)return;
+    if(!(loadSyncCfg().url||'').trim())return;
+    const ok=await publishOnline(d);
+    if(ok){localStorage.setItem(k,sig);document.getElementById('sync-status').innerHTML='';}
+  }catch(e){}
+}
+
+async function renderMov4Sb(){
+  const pick=document.getElementById('movDatePick');
+  let iso=pick.value||SB.lastDate||yesterdayISO();
+  mov4Status('wait','Lendo o MOV4 de '+dDMY(iso)+'…');
+  try{
+    const rows=await sbq(sbc.from('mov4_mov_categorias').select('tipo,categoria,valor').eq('data',iso));
+    const soma=(tipo,labels)=>{const w=new Set(labels.map(normLabel));return rows.filter(r=>r.tipo===tipo&&w.has(normLabel(r.categoria))).reduce((a,r)=>a+Number(r.valor),0);};
+    const saidas=soma('pag',MOV4_SAIDAS_LABELS),entradas=soma('rec',MOV4_ENTRADAS_LABELS),antecipacao=soma('rec',MOV4_ANTECIPACAO_LABELS);
+    document.getElementById('movOut').textContent=movBRL(saidas);
+    document.getElementById('movIn').textContent=movBRL(entradas);
+    document.getElementById('movAnt').textContent=movBRL(antecipacao);
+    document.getElementById('movNet').textContent=movBRL(entradas+antecipacao-saidas);
+    if(!rows.length){document.getElementById('movDayLabel').textContent=`Nada lançado no MOV4 em ${dDMY(iso)} (fim de semana, feriado ou extratos ainda não importados).`;mov4Status('wait','sem lançamentos neste dia');return;}
+    document.getElementById('movDayLabel').textContent=`Referente ao dia ${dDMY(iso)} · direto do MOV4 (transferências entre contas não entram)`;
+    mov4Status('ok','✓ ao vivo do MOV4');
+  }catch(err){mov4Status('err','não consegui ler o MOV4: '+(err.message||err));}
+}
+
+function sbUI(){
+  const on=!!SB_SESSION;
+  document.getElementById('sbLoginBox').style.display=on||!sbc?'none':'';
+  document.getElementById('sbOut').style.display=on?'':'none';
+  if(!on){document.getElementById('sbMonth').style.display='none';sbStatus('', '');}
+  // configuração da planilha MOV4 (Google) só faz sentido sem login
+  const cfgBox=document.getElementById('movId').closest('details');if(cfgBox)cfgBox.style.display=on?'none':'';
+  document.getElementById('movTodayBtn').textContent=on?'Último dia':'Ontem';
+}
+
+let sbChan=null,sbTimer=null;
+function sbSchedule(){clearTimeout(sbTimer);sbTimer=setTimeout(async()=>{await sbLoad({quiet:true});renderMov4();},1500);}
+function sbLive(){
+  if(!sbc||sbChan)return;
+  sbChan=sbc.channel('painel-saldos')
+    .on('postgres_changes',{event:'*',schema:'public',table:'mov4_saldos'},sbSchedule)
+    .on('postgres_changes',{event:'*',schema:'public',table:'mov4_vinculadas'},sbSchedule)
+    .on('postgres_changes',{event:'*',schema:'public',table:'mov4_lancamentos'},sbSchedule)
+    .subscribe();
+}
+// mesma máquina: o MOV4 avisa na hora pelo BroadcastChannel
+try{new BroadcastChannel('mov4-saldos').onmessage=()=>{if(SB_SESSION)sbSchedule();};}catch(e){}
+// ao voltar para a aba, confere se há algo novo (rede de segurança se o tempo real cair)
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&SB_SESSION&&Date.now()-SB.loadedAt>60000)sbSchedule();});
+setInterval(()=>{if(SB_SESSION&&document.visibilityState==='visible')sbLoad({quiet:true});},5*60000);
+
+document.getElementById('sbMonth').onchange=e=>{SB.month=e.target.value;SB.follow=(SB.month===SB.lastDate.slice(0,7));sbLoad();};
+document.getElementById('sbOut').onclick=async()=>{await sbc.auth.signOut();SB_SESSION=null;if(sbChan){sbc.removeChannel(sbChan);sbChan=null;}sbUI();fetchOnline();renderMov4();};
+document.getElementById('sbLogin').onsubmit=async e=>{
+  e.preventDefault();const err=document.getElementById('sbErr');err.textContent='';
+  const{data,error}=await sbc.auth.signInWithPassword({email:document.getElementById('sbEmail').value.trim(),password:document.getElementById('sbPass').value});
+  if(error){err.textContent=/invalid/i.test(error.message)?'E-mail ou senha incorretos.':error.message;return;}
+  document.getElementById('sbPass').value='';
+  SB_SESSION=data.session;sbUI();await sbStart();
+};
+
+async function sbStart(){
+  SB.prev=window.__D&&window.__D.source!=='mov4'?window.__D:SB.prev;
+  const ok=await sbLoad();
+  if(!ok&&!SB.lastDate){fetchOnline();}
+  document.getElementById('movDatePick').value=SB.lastDate||yesterdayISO();
+  renderMov4();sbLive();
+}
+async function sbBoot(){
+  if(!sbc){fetchOnline();renderMov4();return;}
+  try{const{data}=await sbc.auth.getSession();SB_SESSION=data.session;}catch(e){SB_SESSION=null;}
+  sbc.auth.onAuthStateChange((ev,session)=>{SB_SESSION=session;if(ev==='SIGNED_OUT')sbUI();});
+  sbUI();
+  if(SB_SESSION){
+    // guarda a fonte anterior (reserva da vinculada) antes de trocar pelo MOV4
+    const saved=loadSaved();
+    if(saved&&saved.data&&saved.data.source!=='mov4'){SB.prev=saved.data;try{localStorage.setItem('painelSaldosPrevBase',JSON.stringify(saved.data));}catch(e){}}
+    else{try{SB.prev=JSON.parse(localStorage.getItem('painelSaldosPrevBase')||'null');}catch(e){SB.prev=null;}}
+    await sbStart();
+  }else{fetchOnline();renderMov4();}
+}
+sbBoot();
 </script>
 
 <button id="backToTopBtn" title="Voltar ao topo" aria-label="Voltar ao topo">

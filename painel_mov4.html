@@ -242,7 +242,7 @@ dialog h3{font-size:18px;margin-bottom:8px}
       <details class="help"><summary>Como importar os extratos</summary><div class="in">
         <ol>
           <li><b>Baixe os extratos depois que o dia acabou.</b> O movimento de segunda é importado na terça de manhã. Extrato baixado no meio do dia vem incompleto.</li>
-          <li><b>Escolha a data do movimento</b> e arraste todos os PDFs de uma vez. Francesinhas e contas vinculadas são reconhecidas e ignoradas sozinhas.</li>
+          <li><b>Escolha a data do movimento</b> e arraste todos os PDFs de uma vez. Francesinhas são ignoradas sozinhas. Extratos da Daycoval Vinculada não entram no MOV4, mas o saldo delas vai direto para o Painel de Saldos.</li>
           <li><b>Confira cada conta.</b> Ela só pode ser gravada quando <b>abertura + lançamentos = saldo final do extrato</b> (fica verde). Se ficar vermelha, falta ou sobra algum lançamento: corrija o valor ou use <i>+ Adicionar lançamento</i>.</li>
           <li><b>Confira as categorias.</b> Linhas marcadas “padrão” não tinham regra: saídas foram para Fornecedores e entradas para Depósitos. Se alguma for outra coisa (empréstimo, antecipação, transferência…), troque a categoria e clique em <i>Regra</i> para o sistema aprender.</li>
           <li><b>Grave.</b> Depois, em <i>Movimento do dia</i>, marque as contas sem extrato como “sem movimento”.</li>
@@ -779,7 +779,7 @@ function drawDia() {
   if ($('dSemMovAll')) $('dSemMovAll').onclick = async () => {
     if (!(await confirmBox(`Repetir o saldo de abertura em ${pend.length} contas que não tiveram lançamento?\n\n${pend.map(c => c.nome).join(', ')}`))) return;
     const rows = pend.filter(c => DIA.ab[c.id]).map(c => ({ data: DIA.d, conta_id: c.id, saldo: r2(DIA.ab[c.id].saldo), origem: 'sem movimento' }));
-    try { await q(sb.from('mov4_saldos').upsert(rows)); toast(`${rows.length} contas marcadas como sem movimento.`); loadDia(); } catch (err) { toast('Erro: ' + err.message, 'bad', 8000); }
+    try { await q(sb.from('mov4_saldos').upsert(rows)); toast(`${rows.length} contas marcadas como sem movimento.`); avisaPainel(); loadDia(); } catch (err) { toast('Erro: ' + err.message, 'bad', 8000); }
   };
 }
 function totRow(emp, x) { return `<tr class="tot"><td>Total ${esc(emp)}</td><td></td><td class="n">${num(x.ab)}</td><td class="n">${num(x.mov)}</td><td class="n">${num(x.fe)}</td><td></td></tr>`; }
@@ -796,7 +796,7 @@ $('v-dia').addEventListener('click', async e => {
     const c = contaById(+sm.dataset.semmov), a = DIA.ab[c.id];
     if (!a) { alertBox('Esta conta não tem saldo anterior gravado.'); return; }
     sm.disabled = true;
-    try { await q(sb.from('mov4_saldos').upsert({ data: DIA.d, conta_id: c.id, saldo: r2(a.saldo + 0), origem: 'sem movimento' })); toast(`${c.nome}: marcada como sem movimento.`); loadDia(); }
+    try { await q(sb.from('mov4_saldos').upsert({ data: DIA.d, conta_id: c.id, saldo: r2(a.saldo + 0), origem: 'sem movimento' })); toast(`${c.nome}: marcada como sem movimento.`); avisaPainel(); loadDia(); }
     catch (err) { toast('Erro: ' + err.message, 'bad', 8000); sm.disabled = false; }
     return;
   }
@@ -1066,6 +1066,17 @@ async function handleFiles(files) {
       if (r.francesinha) { IGN.push(['ok', f.name, 'francesinha (detalhe da cobrança): o crédito já vem no extrato da conta']); continue; }
       if (r.erro) { IGN.push(['bad', f.name, r.erro, text]); continue; }
       const acc = matchConta(r.conta, r.banco, r.empresa);
+      if (!acc && r.vinculada && r.banco === 'Daycoval' && r.empresa) {
+        const fv = MOV4P.fechamento(r, d);
+        if (fv && fv.v != null) {
+          try {
+            await q(sb.from('mov4_vinculadas').upsert({ data: d, empresa: r.empresa, saldo: Math.round(fv.v * 100) / 100, numero: r.conta || null, arquivo: f.name }));
+            avisaPainel();
+            IGN.push(['ok', f.name, `Daycoval Vinculada ${r.empresa}: não entra no MOV4, mas o saldo de ${br(d)} (${brl(fv.v)}) foi guardado para o Painel de Saldos`]);
+          } catch (e) { IGN.push(['bad', f.name, `Daycoval Vinculada ${r.empresa}: não consegui guardar o saldo para o Painel de Saldos (${e.message || e})`]); }
+          continue;
+        }
+      }
       if (!acc) { IGN.push(['ok', f.name, `${r.banco} conta ${r.conta || '?'} (${r.empresa || '?'}) não faz parte do MOV4${r.vinculada ? ': conta vinculada/garantida' : ''}`]); continue; }
       addImp(f.name, r, d, acc, ocr, text);
       pairTransfers();
@@ -1082,7 +1093,7 @@ function drawIgn() {
   if (!IGN.length) { $('iIgn').innerHTML = ''; return; }
   const bad = IGN.filter(x => x[0] === 'bad');
   $('iIgn').innerHTML = (bad.length ? bad.map(([, f, m, t]) => `<div class="alert bad"><b>${esc(f)}</b>: ${esc(m)}${t ? `<details style="margin-top:6px"><summary>Ver o texto lido</summary><pre style="white-space:pre-wrap;font-size:12px;max-height:300px;overflow:auto">${esc(t.slice(0, 6000))}</pre></details>` : ''}</div>`).join('') : '')
-    + (IGN.length > bad.length ? `<details class="ign"><summary>${IGN.length - bad.length} arquivo(s) reconhecido(s) e ignorado(s) — francesinhas e contas fora do MOV4</summary><ul>${IGN.filter(x => x[0] !== 'bad').map(([, f, m]) => `<li><b>${esc(f)}</b>: ${esc(m)}</li>`).join('')}</ul></details>` : '');
+    + (IGN.length > bad.length ? `<details class="ign"><summary>${IGN.length - bad.length} arquivo(s) reconhecido(s) fora do MOV4 — francesinhas, contas que não entram e Daycoval Vinculada (saldo enviado ao Painel de Saldos)</summary><ul>${IGN.filter(x => x[0] !== 'bad').map(([, f, m]) => `<li><b>${esc(f)}</b>: ${esc(m)}</li>`).join('')}</ul></details>` : '');
 }
 const isOk = it => it.contaId && (() => { const R = recalc(it); return R.dif != null && Math.abs(R.dif) < 0.005; })();
 function drawSum() {
@@ -1303,7 +1314,7 @@ $('iList').addEventListener('click', async e => {
     try {
       await q(sb.from('mov4_lancamentos').delete().eq('conta_id', it.contaId).eq('data', it.d));
       await q(sb.from('mov4_saldos').delete().eq('conta_id', it.contaId).eq('data', it.d));
-      it.el.remove(); IMP.splice(IMP.indexOf(it), 1); pairTransfers(); drawSum(); impInfo();
+      it.el.remove(); IMP.splice(IMP.indexOf(it), 1); pairTransfers(); drawSum(); impInfo(); avisaPainel();
       toast(`${acc.nome} de ${br(it.d)} apagada. Importe o extrato certo.`);
     } catch (e) { toast('Erro ao apagar: ' + e.message, 'bad', 8000); }
     return;
@@ -1318,6 +1329,8 @@ $('iList').addEventListener('click', async e => {
     openRule(l.h, l.v, l.cat, () => { for (const x of IMP) if (!x.saved) { for (const y of x.lanc) if (y.src !== 'manual' && y.src !== 'divisão') Object.assign(y, classify(y.h, y.v)); } pairTransfers(); }); return; }
   if (t.dataset.isave) { await saveImp(findIt(t.dataset.isave), t); }
 });
+// avisa o Painel de Saldos aberto em outra aba do mesmo navegador (outros computadores recebem pelo Realtime do Supabase)
+let _bc; function avisaPainel() { try { (_bc ||= new BroadcastChannel('mov4-saldos')).postMessage({ t: Date.now() }); } catch (e) { } }
 async function saveImp(it, btn, lote) {
   const acc = contaById(it.contaId); if (btn) btn.disabled = true;
   try {
@@ -1332,6 +1345,7 @@ async function saveImp(it, btn, lote) {
     if (exist.length) await q(sb.from('mov4_lancamentos').delete().eq('conta_id', it.contaId).eq('data', it.d));
     if (it.lanc.length) await q(sb.from('mov4_lancamentos').insert(it.lanc.map(l => ({ data: it.d, conta_id: it.contaId, historico: l.h, valor: l.v, categoria: l.cat || null, origem_cat: l.src || null, arquivo: it.file }))));
     await q(sb.from('mov4_saldos').upsert({ data: it.d, conta_id: it.contaId, saldo: it.fim, origem: 'extrato' }));
+    avisaPainel();
     const eraEdicao = it.editando; it.saved = true; it.editando = false; it.open = false; drawImp(it);
     if (eraEdicao && !lote) { toast(`${acc.nome}: correção gravada em ${br(it.d)}.`); impInfo(); return true; }
     if (!lote) { toast(`${acc.nome} gravada em ${br(it.d)}.`); impInfo(); }
