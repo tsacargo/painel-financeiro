@@ -120,7 +120,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
   </div>
 
   <div class="pane" id="p-cons">
-    <p class="cap" style="margin:0 0 10px">Clique num dia para abrir o movimento. O dia anterior (verde) e hoje (azul) ficam abertos para você ajustar o a receber com o valor que caiu no banco, além de orçamentos; os dias antes dele fecham e travam sozinhos. O Anterior sempre vem do saldo do dia anterior e ficam guardados. O limite cash vale só para o dia em que você digitar.</p>
+    <p class="cap" style="margin:0 0 10px">Clique num dia para abrir o movimento. O dia anterior fica aberto (verde) para você ajustar recebido, pago e orçamentos; os dias antes dele fecham e travam sozinhos. O Anterior sempre vem do saldo do dia anterior e ficam guardados. O limite cash vale só para o dia em que você digitar.</p>
     <div class="row"><label for="hv" style="font-weight:600">Dias anteriores</label><select id="hv"><option value="nao">Não mostrar</option><option value="mes">Mês atual</option><option value="tudo">Todo o histórico (2026)</option></select></div>
     <div class="scroll tbl"><table id="tCons" class="stack"><thead><tr><th>Dia</th><th class="num">Anterior</th><th class="num">A receber</th><th class="num">Orç. a receber</th><th class="num">A pagar</th><th class="num">Orç. a pagar</th><th class="num">Saldo</th><th class="num">Limite cash</th></tr></thead><tbody></tbody></table></div>
   </div>
@@ -632,7 +632,7 @@ function linhaCons(x){
   const ed=!x.hist||x.edit;
   const ogS=og.includes(' · ')?og.split(' · ').slice(1).join(' · '):'';
   const dia=`<td title="${esc(og)}"><div class="dia"><b>${DOW[dt(x.d).getDay()]}</b><span class="dt">${fmtD(x.d).slice(0,5)}</span>${tag}</div>${feriado(x.d)?sub('Feriado: '+esc(feriado(x.d))):''}${sub(esc(ogS),'og')}</td>`;
-  const rec=x.hist?(x.edit?inp('h1',x.rec,'A receber'):(x.rec?brl(x.rec):'')):((hoje||ab)?inp('rec',x.rec,'A receber (valor que caiu)')+sub(x.temR?'ERP '+brl(x.recErp):''):(x.temR?`<b>${brl(x.rec)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(x.recErp)));
+  const rec=x.hist?(x.edit?inp('h1',x.rec,'A receber'):(x.rec?brl(x.rec):'')):(x.temR?`<b>${brl(x.rec)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(x.recErp));
   const oR=x.hist?(x.edit?inp('h2',x.orcR,'Orçamento a receber'):(x.orcR?brl(x.orcR):'')):inp('r',x.orcR,'Orçamento a receber');
   const pagV=x.hist?x.pag:r2(x.pag+(S.inclMan?x.man:0));
   const pag=x.hist&&x.edit?inp('h3',x.pag,'A pagar'):`<b>${pagV||!x.hist?brl(pagV):''}</b>${sub(x.nao?'não pagar −'+brl(x.nao):'','neg')}${sub(x.venc?'vencidos +'+brl(x.venc):'')}`;
