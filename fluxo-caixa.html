@@ -255,7 +255,8 @@ tr.hist td{color:var(--mute)}
 #tCons .dia{display:flex;align-items:center;gap:6px}#tCons .dt{font-size:12px;color:var(--mute)}
 #tCons small.sub{display:block;font-size:11px;font-weight:500;color:var(--mute);line-height:1.3}#tCons small.sub.neg{color:var(--neg)}
 #tCons small.og{max-width:170px;overflow:hidden;text-overflow:ellipsis}
-.tbl{overflow:visible;max-height:none}
+.tbl{overflow-y:auto;overflow-x:hidden;max-height:calc(100vh - 140px);min-height:300px;scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:light-dark(#a9b8d6,#3b5486) transparent}
+.tbl::-webkit-scrollbar{width:10px}.tbl::-webkit-scrollbar-thumb{background:light-dark(#a9b8d6,#3b5486);border-radius:10px;border:2px solid transparent;background-clip:padding-box}.tbl::-webkit-scrollbar-track{background:transparent}
 #tCons{overflow:visible}
 #tCons thead th{position:sticky;top:0;z-index:5;background:light-dark(#eef3fb,#14234a);box-shadow:0 2px 0 var(--line)}
 #tCons thead th:first-child{border-top-left-radius:14px}#tCons thead th:last-child{border-top-right-radius:14px}
