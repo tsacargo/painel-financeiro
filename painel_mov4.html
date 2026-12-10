@@ -221,8 +221,8 @@ dialog h3{font-size:18px;margin-bottom:8px}
       <div id="dStatus"></div>
       <div class="kpis">
         <div class="kpi"><span>Saldo de abertura <i class="tip" title="Soma dos saldos de todas as contas no fim do dia útil anterior.">i</i></span><b id="kAb">—</b><small>soma das contas</small></div>
-        <div class="kpi rec"><span>Recebimentos <i class="tip" title="Tudo que entrou nas contas neste dia, inclusive transferências entre contas do grupo.">i</i></span><b id="kRec">—</b><small id="kRecN"></small></div>
-        <div class="kpi pag"><span>Pagamentos <i class="tip" title="Tudo que saiu das contas neste dia, inclusive transferências entre contas do grupo.">i</i></span><b id="kPag">—</b><small id="kPagN"></small></div>
+        <div class="kpi rec"><span>Recebimentos <i class="tip" title="Tudo que entrou nas contas neste dia, sem as transferências entre contas do grupo.">i</i></span><b id="kRec">—</b><small id="kRecN"></small></div>
+        <div class="kpi pag"><span>Pagamentos <i class="tip" title="Tudo que saiu das contas neste dia, sem as transferências entre contas do grupo.">i</i></span><b id="kPag">—</b><small id="kPagN"></small></div>
         <div class="kpi main"><span>Possibilidade conta corrente <i class="tip" title="Abertura + recebimentos − pagamentos. É o mesmo cálculo da célula M31 do MOV4.">i</i></span><b id="kPos">—</b><small id="kPosN"></small></div>
       </div>
       <div class="grid2">
@@ -709,7 +709,7 @@ async function loadDia() {
       aberturas(d),
       q(sb.from('mov4_saldos').select('conta_id,saldo,origem').eq('data', d)),
       q(sb.from('mov4_mov_categorias').select('*').eq('data', d)),
-      q(sb.from('mov4_lancamentos').select('conta_id,valor').eq('data', d)),
+      q(sb.from('mov4_lancamentos').select('conta_id,valor,categoria').eq('data', d)),
     ]);
     DIA = { d, ab, fech: Object.fromEntries(fech.map(f => [f.conta_id, f])), cats, lanc };
     drawDia();
@@ -729,15 +729,20 @@ function drawDia() {
   const pos = r2(tAb - tp + tr);
   const hist = cats.length && !lanc.length;
   $('dInfo').textContent = wd + (hist ? ' · dados importados do Excel' : '');
-  $('kAb').textContent = brl(tAb); $('kRec').textContent = brl(tr); $('kPag').textContent = brl(tp); $('kPos').textContent = brl(pos);
-  const nP = lanc.filter(l => l.valor < 0).length, nR = lanc.filter(l => l.valor > 0).length;
-  $('kRecN').textContent = nR ? nR + ' lançamentos' : ''; $('kPagN').textContent = nP ? nP + ' lançamentos' : '';
+  // transferências entre contas do grupo não entram nos totais de recebimentos/pagamentos (a posição do dia continua igual)
+  const isTr = c => /^TRANSFER/.test(norm(c));
+  const trT = sum(Object.entries(rec).filter(([c]) => isTr(c)).map(([, x]) => x.v)), tpT = sum(Object.entries(pag).filter(([c]) => isTr(c)).map(([, x]) => x.v));
+  $('kAb').textContent = brl(tAb); $('kRec').textContent = brl(r2(tr - trT)); $('kPag').textContent = brl(r2(tp - tpT)); $('kPos').textContent = brl(pos);
+  const nP = lanc.filter(l => l.valor < 0 && !isTr(l.categoria)).length, nR = lanc.filter(l => l.valor > 0 && !isTr(l.categoria)).length;
+  $('kRecN').textContent = nR ? nR + (nR === 1 ? ' lançamento' : ' lançamentos') : ''; $('kPagN').textContent = nP ? nP + (nP === 1 ? ' lançamento' : ' lançamentos') : '';
   $('kPosN').textContent = 'abertura + recebimentos − pagamentos';
   // categorias
   const catTable = (obj, tipo, total) => `<table><tbody>${Object.entries(obj).map(([c, x]) => `<tr class="${x.v ? 'click' : ''}" data-cat="${esc(c)}" data-tipo="${tipo}"><td>${esc(c)}</td><td class="n dim">${x.n ? x.n + '×' : ''}</td><td class="n">${x.v ? num(x.v) : '—'}</td></tr>`).join('')}
     ${extra.filter(x => x.tipo === tipo).map(x => `<tr class="click st-bad" data-cat="${esc(x.categoria)}" data-tipo="${tipo}"><td><span class="pill bad">${x.categoria === '?' ? 'Sem categoria' : esc(x.categoria)}</span></td><td class="n dim">${x.qtd}×</td><td class="n">${num(x.valor)}</td></tr>`).join('')}
-    <tr class="tot"><td>Total</td><td></td><td class="n">${num(total)}</td></tr></tbody></table>`;
-  $('dPag').innerHTML = catTable(pag, 'pag', tp); $('dRec').innerHTML = catTable(rec, 'rec', tr);
+    <tr class="tot"><td>Total <span class="dim" style="font-weight:400;font-size:12px">(sem transferências)</span></td><td></td><td class="n">${num(total)}</td></tr></tbody></table>`;
+  // transferências entre contas próprias aparecem na lista, mas não entram no total
+  const semTransf = (obj, total) => r2(total - Object.entries(obj).filter(([c]) => /^transfer/i.test(norm(c))).reduce((a, [, x]) => a + (x.v || 0), 0));
+  $('dPag').innerHTML = catTable(pag, 'pag', semTransf(pag, tp)); $('dRec').innerHTML = catTable(rec, 'rec', semTransf(rec, tr));
   // contas
   const movBy = {}; for (const l of lanc) movBy[l.conta_id] = r2((movBy[l.conta_id] || 0) + Number(l.valor));
   let emp = '', h = '', pend = [], dif = [];
