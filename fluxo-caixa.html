@@ -120,7 +120,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
   </div>
 
   <div class="pane" id="p-cons">
-    <p class="cap" style="margin:0 0 10px">Clique num dia para abrir o movimento. O dia anterior fica aberto (verde) para você ajustar recebido, pago e orçamentos; os dias antes dele fecham e travam sozinhos. O Anterior sempre vem do saldo do dia anterior e ficam guardados. O limite cash vale só para o dia em que você digitar.</p>
+    <p class="cap" style="margin:0 0 10px">Clique num dia para abrir o movimento. O dia anterior (verde) e hoje (azul) ficam abertos para você ajustar o a receber com o valor que caiu no banco, além de orçamentos; os dias antes dele fecham e travam sozinhos. O Anterior sempre vem do saldo do dia anterior e ficam guardados. O limite cash vale só para o dia em que você digitar.</p>
     <div class="row"><label for="hv" style="font-weight:600">Dias anteriores</label><select id="hv"><option value="nao">Não mostrar</option><option value="mes">Mês atual</option><option value="tudo">Todo o histórico (2026)</option></select></div>
     <div class="scroll tbl"><table id="tCons" class="stack"><thead><tr><th>Dia</th><th class="num">Anterior</th><th class="num">A receber</th><th class="num">Orç. a receber</th><th class="num">A pagar</th><th class="num">Orç. a pagar</th><th class="num">Saldo</th><th class="num">Limite cash</th></tr></thead><tbody></tbody></table></div>
   </div>
@@ -474,6 +474,7 @@ if(!S.realiz)S.realiz={};
 if(S.reserva===undefined)S.reserva=30000;
 if(!S.lim)S.lim={};
 if(!S.emp)S.emp={};
+if(!S.recOv)S.recOv={};
 if(!S.hist)S.hist=SEED.hist||{};
 if(!S.histView)S.histView='mes';
 if(!S.antMig){S.antMig=1;if(S.antOv['2026-12-10']===1020777.98&&S.hist['2026-12-09'])delete S.antOv['2026-12-10'];}
@@ -567,9 +568,9 @@ function serie(){
     const venc=sumv(rows.filter(r=>r.tipo==='venc'));
     const ant=d in S.antOv?S.antOv[d]:(prev===null?(x.anterior||0):prev);
     const lim=d in S.lim?S.lim[d]:0;
-    const rl=S.realiz[d]||[];const temR=rl.length>0;const recEf=temR?sumv(rl):x.receber;
+    const rl=S.realiz[d]||[];const ov=d in (S.recOv||{});const temR=rl.length>0||ov;const recEf=ov?S.recOv[d]:(rl.length?sumv(rl):x.receber);
     const saldo=r2(ant+recEf+orcR-x.pagar+exc-orcP-(S.inclMan?man:0)+nao-venc);
-    out.push({d,ant:r2(ant),antProprio:d in S.antOv,rec:recEf,recErp:x.receber,temR,orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:r2(saldo+lim),origem:x.origem});prev=saldo;limPrev=lim;
+    out.push({d,ant:r2(ant),antProprio:d in S.antOv,recOv:ov,rec:recEf,recErp:x.receber,temR,orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:r2(saldo+lim),origem:x.origem});prev=saldo;limPrev=lim;
   }
   return out;
 }
@@ -580,7 +581,9 @@ function renderKpis(sr){
   const fut=sr.filter(x=>!x.hist);const min=(fut.length?fut:sr).reduce((a,b)=>b.saldo<a.saldo?b:a);
   const sel=sr.find(x=>x.d===S.sel)||fut[0]||sr[0];
   const k=(t,v,s,cls)=>`<div class="k ${cls||''}"><b>${esc(t)}</b><span class="big ${v<0?'neg':''}">R$ ${brl(v)}</span><small>${esc(s)}</small></div>`;
-  $('#kpis').innerHTML=k('Menor saldo projetado',min.saldo,'em '+fmtD(min.d)+' · '+fut.length+' dias projetados','hero')
+  const hj=hojeISO();const prox=fut.find(x=>x.d>hj&&isUtil(x.d))||fut[fut.length-1]||sr[sr.length-1];
+  const amanha=prox.d===addD(hj,1);
+  $('#kpis').innerHTML=k(amanha?'Saldo previsto para amanhã':'Saldo previsto para o próximo dia útil',prox.saldo,DOW[dt(prox.d).getDay()]+' '+fmtD(prox.d)+' · anterior '+brl(prox.ant)+' · a receber '+brl(prox.rec)+' · a pagar '+brl(r2(prox.pag+(S.inclMan?prox.man:0))),'hero')
     +k((sel.temR?'Recebido no banco em ':'A receber em ')+fmtD(sel.d),sel.rec,sel.temR?'ERP previa '+brl(sel.recErp)+' · diferença '+brl(r2(sel.rec-sel.recErp)):'previsão do ERP — lance o valor do banco no movimento do dia')
     +k('A pagar em '+fmtD(sel.d),r2(sel.pag+(S.inclMan?sel.man:0)-sel.nao+sel.venc),'ERP '+brl(sel.pag)+' + manuais '+brl(sel.man)+(sel.nao?' − não pagar '+brl(sel.nao):'')+(sel.venc?' + vencidos '+brl(sel.venc):''))
     +k('Saldo de '+fmtD(sel.d),sel.saldo,'anterior '+brl(sel.ant));
@@ -629,7 +632,7 @@ function linhaCons(x){
   const ed=!x.hist||x.edit;
   const ogS=og.includes(' · ')?og.split(' · ').slice(1).join(' · '):'';
   const dia=`<td title="${esc(og)}"><div class="dia"><b>${DOW[dt(x.d).getDay()]}</b><span class="dt">${fmtD(x.d).slice(0,5)}</span>${tag}</div>${feriado(x.d)?sub('Feriado: '+esc(feriado(x.d))):''}${sub(esc(ogS),'og')}</td>`;
-  const rec=x.hist?(x.edit?inp('h1',x.rec,'A receber'):(x.rec?brl(x.rec):'')):(x.temR?`<b>${brl(x.rec)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(x.recErp));
+  const rec=x.hist?(x.edit?inp('h1',x.rec,'A receber'):(x.rec?brl(x.rec):'')):((hoje||ab)?inp('rec',x.rec,'A receber (valor que caiu)')+sub(x.temR?'ERP '+brl(x.recErp):''):(x.temR?`<b>${brl(x.rec)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(x.recErp)));
   const oR=x.hist?(x.edit?inp('h2',x.orcR,'Orçamento a receber'):(x.orcR?brl(x.orcR):'')):inp('r',x.orcR,'Orçamento a receber');
   const pagV=x.hist?x.pag:r2(x.pag+(S.inclMan?x.man:0));
   const pag=x.hist&&x.edit?inp('h3',x.pag,'A pagar'):`<b>${pagV||!x.hist?brl(pagV):''}</b>${sub(x.nao?'não pagar −'+brl(x.nao):'','neg')}${sub(x.venc?'vencidos +'+brl(x.venc):'')}`;
@@ -641,6 +644,7 @@ function renderCons(sr){sr=visivel(sr);$('#tCons tbody').innerHTML=sr.map(linhaC
 const pnum=s=>{s=String(s).trim().replace(/^R\$\s*/,'');if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return parseFloat(s)||0};
 $('#tCons').addEventListener('change',e=>{const i=e.target.closest('input.o');if(!i)return;const d=i.closest('tr').dataset.d;
   if(/^h[1-4]$/.test(i.dataset.k)&&S.hist[d]){S.hist[d][+i.dataset.k[1]]=pnum(i.value);save();render();return}
+  if(i.dataset.k==='rec'){if(i.value.trim()==='')delete S.recOv[d];else S.recOv[d]=pnum(i.value);save();render();return}
   if(i.dataset.k==='ant'){if(i.value.trim()==='')delete S.antOv[d];else S.antOv[d]=pnum(i.value);save();render();return}
   if(i.dataset.k==='lim'){if(i.value.trim()==='')delete S.lim[d];else S.lim[d]=pnum(i.value);save();render();return}
   S.orc[d]=S.orc[d]||{};S.orc[d][i.dataset.k]=pnum(i.value);save();render()});
@@ -675,6 +679,7 @@ function renderDia(){
   $('#tPag tbody').innerHTML=x.pagarItens?rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-k="${esc(r.key||'')}" data-id="${esc(r.id||'')}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${r.tipo==='man'?'<span class="tag man">SEM LANÇAMENTO</span>':esc(r.doc)}</td><td>${esc(r.nome)}${fimS(r)}${r.dup?`<span class="dup">Mesmo valor já está no ERP: doc ${esc(r.dup.doc)} – ${esc(fullName(r.dup.nome))}. Remova o manual se for o mesmo.</span>`:''}</td><td class="num">${brl(r.valor)}</td><td><select aria-label="Status">${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td>${r.tipo==='man'?'<button class="x">Remover</button>':'<button class="x" data-a="excl">Excluir</button>'}</td></tr>`).join('')
     :`<tr><td colspan="6">Este dia veio só com totais da planilha (A pagar R$ ${brl(x.pagar)}). Importe o relatório do ERP para ver os títulos.</td></tr>`+rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-id="${esc(r.id)}" class="${r.st===NP?'np':''}${eCls(r)}"><td><span class="tag man">SEM LANÇAMENTO</span></td><td>${esc(r.nome)}</td><td class="num">${brl(r.valor)}</td><td><select>${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td><button class="x">Remover</button></td></tr>`).join('');
   const rl=S.realiz[d]||[];const tot=sumv(rl);
+  if(d in (S.recOv||{})){$('#recInfo').textContent=`Valor digitado no Consolidado: R$ ${brl(S.recOv[d])} — é este que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}). Apague o campo no Consolidado para voltar a usar os lançamentos abaixo.`}else
   $('#recInfo').textContent=rl.length?`Total que caiu: R$ ${brl(tot)} — é este valor que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}; diferença R$ ${brl(r2(tot-x.receber))}).`:`Nada lançado ainda: o saldo do dia está usando a previsão do ERP (R$ ${brl(x.receber)}). Lance o que caiu em cada conta.`;
   $('#tRl tbody').innerHTML=rl.map(r=>`<tr data-r="${esc(r.id)}"><td>${esc(r.conta||'—')}</td><td class="num">${brl(r.valor)}</td><td style="width:1%"><button class="x">Remover</button></td></tr>`).join('');
   const ex=(x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]);
@@ -850,7 +855,7 @@ $('#bBk').onclick=()=>baixar('fluxo-caixa-backup.json',JSON.stringify(S));
 const fBk=$('#fBk');$('#bRs').onclick=()=>fBk.click();
 fBk.onchange=async()=>{try{const o=JSON.parse(await fBk.files[0].text());if(!o.days)throw 0;S=o;if(!Array.isArray(S.vencidos))S.vencidos=[];if(!S.excl)S.excl={};if(!S.realiz)S.realiz={};if(!S.antOv)S.antOv={};if(!S.lim)S.lim={};if(S.reserva===undefined)S.reserva=30000;save();render();msg('Backup restaurado.')}catch(e){msg('Arquivo de backup inválido.',1)}fBk.value=''};
 let clrArm=false;$('#bClr').onclick=e=>{if(!clrArm){clrArm=true;e.target.textContent='Clique de novo para confirmar';setTimeout(()=>{clrArm=false;e.target.textContent='Apagar tudo e recomeçar'},4000);return}
-  S={days:{},manuais:{},status:{},orc:{},vencidos:[],excl:{},realiz:{},reserva:30000,lim:{},antOv:{},antSeed:1,inclMan:true,sel:null,exemplo:false};save();render();e.target.textContent='Apagar tudo e recomeçar';clrArm=false;msg('Dados apagados.')};
+  S={days:{},manuais:{},status:{},orc:{},vencidos:[],excl:{},realiz:{},recOv:{},reserva:30000,lim:{},antOv:{},antSeed:1,inclMan:true,sel:null,exemplo:false};save();render();e.target.textContent='Apagar tudo e recomeçar';clrArm=false;msg('Dados apagados.')};
 
 // tema: automático (segue o navegador), claro ou escuro
 const TKEY='fluxoCaixa.tema';
