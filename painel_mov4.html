@@ -845,7 +845,8 @@ $('dExport').onclick = () => {
 // ---------- tabela de lançamentos (editável) ----------
 function catOptions(valor, sel) {
   const list = valor < 0 ? S.cats.pag : S.cats.rec;
-  return `<option value="">— escolha —</option>` + list.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('');
+  return `<option value="">— escolha —</option>` + list.map(c => `<option${c === sel ? ' selected' : ''}>${esc(c)}</option>`).join('')
+    + `<option value="Estorno"${sel === 'Estorno' ? ' selected' : ''}>Estorno (anula o par, fica fora dos totais)</option>`;
 }
 function lanTable(rows, withDate) {
   return `<table><thead><tr>${withDate ? '<th>Data</th>' : ''}<th>Conta</th><th>Histórico</th><th class="n">Valor</th><th>Categoria</th><th></th></tr></thead><tbody>${rows.map(l => {
@@ -1155,12 +1156,24 @@ async function editarConta(contaId, d) {
     toast(`${acc.nome} de ${br(d)} aberta para edição.`, 'warn');
   } catch (e) { toast('Erro ao abrir: ' + e.message, 'bad', 8000); }
 }
+// débito que o banco estornou no mesmo dia: o lançamento e o estorno se anulam e ficam fora dos totais de pagamentos/recebimentos
+const EST_RE = /(^|[^A-Z])(EST|ESTORNO|ESTORNADO|DEVOLUCAO|DEVOLVIDO|DEVOL)([^A-Z]|$)/;
+function marcarEstornos(lanc) {
+  const usado = new Set();
+  for (const e of lanc) {
+    if (usado.has(e) || !EST_RE.test(norm(e.h))) continue;
+    const o = lanc.find(x => x !== e && !usado.has(x) && Math.abs(x.v + e.v) < 0.005);
+    if (!o) continue;
+    for (const x of [e, o]) { x.cat = 'Estorno'; x.src = 'estorno'; usado.add(x); }
+  }
+}
 function addImp(file, r, d, acc, ocr, text) {
   const fe = MOV4P.fechamento(r, d), ini = MOV4P.abertura(r, d);
   const doDia = r.lancamentos.filter(l => l.data === d);
   const it = { key: ++impSeq, file, d, contaTxt: r.conta, banco: r.banco, contaId: acc.id, iniExt: ini, fim: fe ? r2(fe.v) : null, ocr, text,
     lanc: doDia.map(l => { const c = classify(l.historico, l.valor); return { h: l.historico, v: r2(l.valor), cat: c.cat, src: c.src }; }),
     outros: r.lancamentos.length - doDia.length };
+  marcarEstornos(it.lanc);
   // sem saldo do dia no extrato e sem lançamentos: o saldo não mudou
   if (it.fim == null && !doDia.length) { const ab = IMP.ab?.[acc.id]?.saldo; if (ab != null) it.fim = ab; }
   IMP.push(it);
@@ -1291,7 +1304,7 @@ function drawImp(it) {
     ${it.lanc.map((l, i) => `<tr class="${l.src === 'padrão' ? 'l-padrao' : l.src === 'manual' ? 'l-manual' : l.par ? 'l-par' : ''}"><td class="h"><input value="${esc(l.h)}" data-ih="${it.key}:${i}" aria-label="Histórico" ${it.saved ? 'disabled' : ''}></td>
       <td class="n"><input class="num ${l.v < 0 ? 'neg' : ''}" value="${num(l.v)}" data-iv="${it.key}:${i}" aria-label="Valor" title="Use sinal de menos para saídas" ${it.saved ? 'disabled' : ''}></td>
       <td><select data-ic="${it.key}:${i}" ${it.saved ? 'disabled' : ''}>${catOptions(l.v, l.cat)}</select>
-        ${l.par ? '<span class="pill ok" title="Transferência com a outra ponta encontrada em outra conta">⇄ par</span>' : ''}${l.src === 'padrão' ? '<span class="pill" title="Nenhuma regra reconheceu este histórico: saída vai para Fornecedores e entrada para Depósitos">padrão</span>' : ''}${l.src === 'divisão' ? '<span class="pill info">separado</span>' : ''}${l.src === 'manual' ? '<span class="pill info">você</span>' : ''}</td>
+        ${l.par ? '<span class="pill ok" title="Transferência com a outra ponta encontrada em outra conta">⇄ par</span>' : ''}${l.cat === 'Estorno' ? '<span class="pill" title="Débito e estorno no mesmo dia: um anula o outro e os dois ficam fora dos totais de pagamentos e recebimentos">↺ estorno</span>' : ''}${l.src === 'padrão' ? '<span class="pill" title="Nenhuma regra reconheceu este histórico: saída vai para Fornecedores e entrada para Depósitos">padrão</span>' : ''}${l.src === 'divisão' ? '<span class="pill info">separado</span>' : ''}${l.src === 'manual' ? '<span class="pill info">você</span>' : ''}</td>
       <td class="n">${it.saved ? '' : `<button class="b sm" data-irule="${it.key}:${i}" title="Sempre classificar este histórico nesta categoria">Regra</button> <button class="b sm danger" data-idel="${it.key}:${i}" title="Excluir linha" aria-label="Excluir linha">✕</button>`}</td></tr>`).join('')}
     </tbody></table></div>
     ${it.saved ? '' : `<div class="row" style="margin-top:8px"><button class="b sm" data-iadd="${it.key}">+ Adicionar lançamento</button></div>`}
