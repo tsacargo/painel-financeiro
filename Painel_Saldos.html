@@ -64,7 +64,7 @@
   .ptitle{font-size:11px;letter-spacing:.13em;text-transform:uppercase;color:var(--soft);font-weight:600}
 
   /* KPI cards (one per unit, never summed) */
-  .kpis{grid-template-columns:repeat(4,1fr)}
+  .kpis{grid-template-columns:repeat(var(--nk,4),1fr)}
   .kpi.total{cursor:default;background:linear-gradient(160deg,#0d1526,#1e2a42);border-color:#0d1526}
   .kpi.total .val{color:#fff !important}
   .kpi.total .tag,.kpi.total span:not(.dot){color:#cfd6e6}
@@ -429,6 +429,7 @@ function render(d){
   document.getElementById('st-date').textContent=alld.length?dDMY(alld[alld.length-1]):'—';
 
   // KPI cards (separados) — cada unidade usa o próprio último dia
+  document.getElementById('kpis').style.setProperty('--nk',d.units.length+1);
   document.getElementById('kpis').innerHTML=d.units.map((u,idx)=>{
     const lu=u.records.length-1;
     const cur=lu>=0?effTotal(u,u.records[lu]):0;
@@ -447,7 +448,7 @@ function render(d){
       const pr=alldt.length>1?sumAt(alldt[alldt.length-2]):cur;
       const dl=cur-pr;
       return `<div class="kpi total" style="--ac:#0d1526">
-        <span class="tag"><span class="dot"></span>TOTAL (LOG+CARGO+ALLEANZA)</span>
+        <span class="tag"><span class="dot"></span>TOTAL DO GRUPO</span>
         <div class="val num" style="color:${cur<0?'#ff8a80':'#fff'}">${BRL(cur)}</div>
         <div class="row"><span class="d" style="color:${dl>=0?'#8bd4a8':'#ff8a80'}">${dl>=0?'▲ +':'▼ '}${BRL(dl)}</span><span style="font-size:11.5px;color:#9aa7c2">vs dia anterior</span></div>
         ${spark(alldt.length?alldt.map(sumAt):[0],'#7e8ba6')}</div>`;
@@ -751,9 +752,9 @@ const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZ
 const sbc=(window.supabase&&window.supabase.createClient)?window.supabase.createClient(SB_URL,SB_KEY):null;
 let SB_SESSION=null;
 const SB={month:null,lastDate:null,firstDate:null,follow:true,loading:false,pending:false,loadedAt:0,prev:null};
-const SB_UNIT={Log:'LOG',Cargo:'CARGO',Alleanza:'ALLEANZA'};
+const SB_UNIT={Log:'LOG',Cargo:'CARGO',Alleanza:'ALLEANZA',Sorelle:'SORELLE'};
 const SB_VINC={LOG:'DAYCOVAL LOG VINCULADA',CARGO:'DAYCOVAL CARGO VINCULADA',ALLEANZA:'DAYCOVAL VINCULADA'};
-const SB_COLOR={LOG:'#2f6df0',CARGO:'#0d9488',ALLEANZA:'#8b46d6'};
+const SB_COLOR={LOG:'#2f6df0',CARGO:'#0d9488',ALLEANZA:'#8b46d6',SORELLE:'#d97706'};
 const MESES=['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
 const isoAdd=(iso,n)=>{const d=new Date(iso+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);};
 const monthEnd=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(Date.UTC(y,m,0)).toISOString().slice(0,10);};
@@ -809,13 +810,13 @@ async function sbLoad(opts){
         for(const r of u.records){const v=r.balances[SB_VINC[uname]];if(v==null||have.has(r.date)||r.date<SB.firstDate)continue;seeds.push({data:r.date,empresa:emp,saldo:Math.round(Number(v)*100)/100,arquivo:'Planilha de saldos'});}}
       if(seeds.length){try{await sbq(sbc.from('mov4_vinculadas').upsert(seeds,{onConflict:'data,empresa',ignoreDuplicates:true}));}catch(e){}}}
     let vincInfo=[];
-    const units=['Log','Cargo','Alleanza'].map(emp=>{
+    const units=['Log','Cargo','Alleanza','Sorelle'].filter(emp=>ativas.some(c=>c.empresa===emp)).map(emp=>{
       const uname=SB_UNIT[emp];
       const cs=ativas.filter(c=>c.empresa===emp);
       const banks=[];const cols=[];
       cs.forEach(c=>{const lab=c.rotulo_painel||c.nome.toUpperCase();banks.push(lab);cols.push({lab,id:c.id});
         if(/daycoval/i.test(lab)&&!/vincul/i.test(lab)){banks.push(SB_VINC[uname]);cols.push({lab:SB_VINC[uname],vinc:emp});}});
-      if(!banks.includes(SB_VINC[uname])){banks.push(SB_VINC[uname]);cols.push({lab:SB_VINC[uname],vinc:emp});}
+      if(SB_VINC[uname]&&!banks.includes(SB_VINC[uname])){banks.push(SB_VINC[uname]);cols.push({lab:SB_VINC[uname],vinc:emp});}
       let lastVincDt=null;
       const records=dates.map(d=>{const balances={};let tot=0;
         cols.forEach(col=>{let v;

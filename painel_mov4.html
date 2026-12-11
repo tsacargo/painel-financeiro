@@ -366,7 +366,7 @@ const MOV4P = (() => {
     return neg ? -v : v;
   }
   const clean = l => l.replace(/[|—–_]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(\d{1,2}\s*\/\s*[\da-zç]{2,3}(?:\/\d{2,4})?)[.,:]\s/i, '$1 ');
-  const empresaDe = t0 => { const t = t0.split('\n').slice(0, 15).join('\n'); return /ALLEANZA/i.test(t) ? 'Alleanza' : /TSA\s*LOG/i.test(t) ? 'Log' : /TSA\s*TRANSP|SCREMIM|TSA\s*CARGO/i.test(t) ? 'Cargo' : null; };
+  const empresaDe = t0 => { const t = t0.split('\n').slice(0, 15).join('\n'); return /ALLEANZA/i.test(t) ? 'Alleanza' : /SORELLE/i.test(t) ? 'Sorelle' : /TSA\s*LOG/i.test(t) ? 'Log' : /TSA\s*TRANSP|SCREMIM|TSA\s*CARGO/i.test(t) ? 'Cargo' : null; };
   function periodo(t) {
     const m = t.match(/(\d{2})\/(\d{2})\/(\d{2,4})\s*(?:a|à|até|-)\s*(\d{2})\/(\d{2})\/(\d{2,4})/i);
     if (!m) return null;
@@ -400,16 +400,25 @@ const MOV4P = (() => {
 
   P.santander = t => {
     const L = t.split('\n').map(clean), per = periodo(t), r = base('Santander', t, per);
-    const cm = t.match(/Conta:\s*([\d.\-]{6,})/i); if (cm) r.conta = cm[1];
+    const cm = t.match(/Conta\s*:\s*([\d.\-]{6,})/i); if (cm) r.conta = cm[1];
     const re = new RegExp(`^(\\d{2})\\/(\\d{2})\\/(\\d{4})\\s+(.+?)\\s+(${NUM})(?:\\s+(${NUM}))?\\s*$`);
-    let last = null, solto = '';
+    let last = null, solto = '', cont = null;
     for (const l of L) {
-      const m = l.match(re); if (!m) { if (/^[A-Z][A-Z0-9 .\/:-]{3,}$/.test(l) && !/^(A|B|C|D|E|F) - /.test(l)) solto = l; continue; }
+      const m = l.match(re);
+      if (!m) {
+        const txt = /^[A-Z][A-Z0-9 .\/:-]{3,}$/.test(l) && !/^(A|B|C|D|E|F) - /.test(l);
+        // histórico quebrado em duas linhas (extrato do Internet Banking Empresarial): a 2ª parte vem depois do valor
+        if (cont && /^[A-Z][A-Z0-9 .\/:-]{1,}$/.test(l) && !/^(A|B|C|D|E|F|G) - /.test(l)) { cont.historico = (cont.historico + ' ' + l).replace(/\s+/g, ' ').trim(); cont = null; continue; }
+        cont = null; solto = txt ? l : ''; continue;
+      }
+      cont = null;
       let data = fixDia(ymd(m[3], m[2], m[1]), per);
       let h = m[4].replace(/\s+\d{6}$/, '').trim();
-      if (/^\d+$/.test(h) && solto) h = solto; solto = '';
+      // histórico quebrado: a 1ª parte vem na linha de cima (só número = documento; texto = meio do histórico)
+      const doSolto = !!solto && !/SALDO ANTERIOR/i.test(h); if (doSolto) h = /^\d+$/.test(h) ? solto : solto + ' ' + h; solto = '';
       if (/SALDO ANTERIOR/i.test(h)) { r.saldoAnterior = val(m[6] || m[5]); continue; }
-      const v = val(m[5]); r.lancamentos.push({ data, historico: h, valor: v });
+      const v = val(m[5]); const lc = { data, historico: h, valor: v }; r.lancamentos.push(lc);
+      if (doSolto) cont = lc;
       if (m[6]) r.saldosDia[data] = val(m[6]);
       last = data;
     }
@@ -1159,7 +1168,7 @@ function addImp(file, r, d, acc, ocr, text) {
   it.el = el; drawImp(it);
 }
 const TR = 'Transferência';
-const EMP_HINT = h => /ALLEANZA/i.test(h) ? 'Alleanza' : /TRANSP|SCREMIM|CARGO|TS E A|SATSEA|TSEA/i.test(h) ? 'Cargo' : /LOG|04467231|0446723/i.test(h) ? 'Log' : null;
+const EMP_HINT = h => /ALLEANZA/i.test(h) ? 'Alleanza' : /SORELLE/i.test(h) ? 'Sorelle' : /TRANSP|SCREMIM|CARGO|TS E A|SATSEA|TSEA/i.test(h) ? 'Cargo' : /LOG|04467231|0446723/i.test(h) ? 'Log' : null;
 function pairTransfers() {
   const all = IMP.filter(i => !i.saved && i.contaId).flatMap(i => i.lanc.map(l => ({ i, l })));
   for (const x of all) if (!x.l.parManual && x.l.src !== 'divisão') delete x.l.par;
