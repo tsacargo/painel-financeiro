@@ -41,7 +41,7 @@ button,select,input{font:inherit;font-size:15px;color:var(--ink)}
 </style>
 <header class="band top hdr">
   <svg class="rastro" viewBox="0 0 600 160" preserveAspectRatio="none" aria-hidden="true"><path d="M0 150 C180 120 320 60 600 20 L600 60 C340 95 200 140 40 160 Z" fill="#0147ff" opacity=".55"/><path d="M120 160 C300 130 430 95 600 75 L600 100 C450 118 330 145 230 160 Z" fill="#46ac74" opacity=".75"/></svg>
-  <div><span class="marca">TSA · Tesouraria</span><h1>Fluxo de caixa previsto</h1>
+  <div><span class="marca">TSA · Tesouraria</span><p id="ola" class="ola" hidden></p><h1>Fluxo de caixa previsto</h1>
   <p>Arraste o “Fluxo de Caixa Previsto – Consolidado” do ERP, em Excel (.xls) ou PDF. A ferramenta lê cada dia, monta o consolidado, o saldo projetado e o movimento do dia — e exporta o Excel no layout de sempre.</p></div>
   <div class="acts">
     <div class="tema" role="group" aria-label="Tema"><button data-tm="auto" title="Seguir o navegador">Auto</button><button data-tm="light">Claro</button><button data-tm="dark">Escuro</button></div>
@@ -71,7 +71,7 @@ button,select,input{font:inherit;font-size:15px;color:var(--ink)}
 </style>
 <section class="band" style="padding-bottom:0">
   <div class="kp" id="kpis"></div>
-  <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Saldo projetado por dia"></svg><div id="tip"></div></div>
+  <div class="pr" id="pr"></div>
   <p class="cap" id="cap"></p>
 </section>
 
@@ -120,9 +120,9 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
   </div>
 
   <div class="pane" id="p-cons">
-    <p class="cap" style="margin:0 0 10px">Clique num dia para abrir o movimento. O dia anterior fica aberto (verde) para você ajustar recebido, pago e orçamentos; os dias antes dele fecham e travam sozinhos. O Anterior sempre vem do saldo do dia anterior e ficam guardados. O limite cash vale só para o dia em que você digitar.</p>
-    <div class="row"><label for="hv" style="font-weight:600">Dias anteriores</label><select id="hv"><option value="nao">Não mostrar</option><option value="mes">Mês atual</option><option value="tudo">Todo o histórico (2026)</option></select></div>
-    <div class="scroll tbl"><table id="tCons" class="stack"><thead><tr><th>Dia</th><th class="num">Anterior</th><th class="num">A receber</th><th class="num">Orç. a receber</th><th class="num">A pagar</th><th class="num">Orç. a pagar</th><th class="num">Saldo</th><th class="num">Limite cash</th></tr></thead><tbody></tbody></table></div>
+    <p class="cap" style="margin:0 0 10px">Clique num dia para abrir o movimento. O dia anterior fica aberto (verde) para você ajustar recebido, pago e orçamentos; os dias antes dele fecham e travam sozinhos. O Anterior sempre vem do saldo do dia anterior e ficam guardados. O limite cash digitado num dia soma no saldo desse dia (e segue para os dias seguintes).</p>
+    <div class="row"><label for="hv" style="font-weight:600">Dias anteriores</label><span id="simInfo" class="siminfo" hidden></span><button class="btn" id="bSim" type="button" hidden>Limpar simulações</button><select id="hv"><option value="nao">Não mostrar</option><option value="mes">Mês atual</option><option value="tudo">Todo o histórico (2026)</option></select></div>
+    <div class="scroll tbl"><table id="tCons" class="stack"><thead><tr><th>Dia</th><th class="num">Anterior</th><th class="num">A receber</th><th class="num">Antecipação</th><th class="num">Orç. a receber</th><th class="num">A pagar</th><th class="num" title="Valores que você está simulando não pagar">Simular (não pagar)</th><th class="num">Orç. a pagar</th><th class="num">Saldo</th><th class="num">Limite cash</th></tr></thead><tbody></tbody></table></div>
   </div>
 
   <div class="pane" id="p-dia" hidden>
@@ -198,7 +198,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
 /* TSA: azul #0147FF, verde #46AC74, marinho — superfícies limpas, sombras suaves, transições curtas */
 .hdr{position:relative;overflow:hidden;background:linear-gradient(120deg,#071535 0%,#0a1f4d 55%,#0b2a6b 100%);color:#fff;padding-bottom:clamp(26px,3vw,40px)}
 .hdr>*{position:relative}.hdr .rastro{position:absolute;right:0;bottom:0;width:min(60%,720px);height:100%;pointer-events:none}
-.hdr p{color:#c9d6f2}.marca{display:inline-block;font:700 12px/1 Inter,sans-serif;letter-spacing:.04em;color:#bfe8d1;background:rgba(70,172,116,.18);border:1px solid rgba(70,172,116,.45);padding:6px 10px;border-radius:99px;margin-bottom:12px}
+.hdr p{color:#c9d6f2}.hdr p.ola{margin:0 0 6px;font:600 clamp(17px,2vw,21px)/1.3 "Plus Jakarta Sans",Inter,sans-serif;color:#ffffff;opacity:.95}.marca{display:inline-block;font:700 12px/1 Inter,sans-serif;letter-spacing:.04em;color:#bfe8d1;background:rgba(70,172,116,.18);border:1px solid rgba(70,172,116,.45);padding:6px 10px;border-radius:99px;margin-bottom:12px}
 .hdr .btn{background:rgba(255,255,255,.08);color:#fff;border-color:rgba(255,255,255,.28);backdrop-filter:blur(4px)}
 .tema{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:12px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.25)}
 .tema button{border:0;background:none;color:#c9d6f2;font:600 13px Inter,sans-serif;padding:8px 12px;border-radius:9px;cursor:pointer;min-height:36px;transition:background .15s,color .15s}
@@ -250,8 +250,8 @@ tr.hist td{color:var(--mute)}
 #nuvem[data-t=ok]{color:#bfe8d1}#nuvem[data-t=w]{color:#ffe08a}#nuvem[data-t=x]{color:#ffb3b3;background:rgba(210,59,59,.25)}
 /* consolidado compacto: cabe sem rolagem lateral */
 #tCons{table-layout:auto;width:100%}
-#tCons th,#tCons td{padding:7px 8px;white-space:nowrap}
-#tCons td input.o{width:100%;min-width:92px;max-width:140px;padding:4px 6px;font-size:14px}
+#tCons th,#tCons td{padding:7px 6px;white-space:nowrap}#tCons th{white-space:normal;line-height:1.2}
+#tCons td input.o{width:100%;min-width:108px;max-width:140px;padding:4px 6px;font-size:14px}
 #tCons .dia{display:flex;align-items:center;gap:6px}#tCons .dt{font-size:12px;color:var(--mute)}
 #tCons small.sub{display:block;font-size:11px;font-weight:500;color:var(--mute);line-height:1.3}#tCons small.sub.neg{color:var(--neg)}
 #tCons small.og{max-width:170px;overflow:hidden;text-overflow:ellipsis}
@@ -260,7 +260,34 @@ tr.hist td{color:var(--mute)}
 #tCons{overflow:visible}
 #tCons thead th{position:sticky;top:0;z-index:5;background:light-dark(#eef3fb,#14234a);box-shadow:0 2px 0 var(--line)}
 #tCons thead th:first-child{border-top-left-radius:14px}#tCons thead th:last-child{border-top-right-radius:14px}
-@media (max-width:1180px){#tCons th,#tCons td{padding:6px 6px;font-size:13px}#tCons td input.o{min-width:80px;font-size:13px}#tCons small.og{max-width:120px}}
+@media (max-width:1500px){#tCons td input.o{min-width:94px}}
+@media (max-width:1400px){#tCons th,#tCons td{padding:6px 3px;font-size:12.5px}#tCons td input.o{min-width:86px;font-size:12.5px;padding:3px 4px}#tCons small.og,#tCons small.sub{max-width:110px;overflow:hidden;text-overflow:ellipsis}#tCons .tag{font-size:10px;padding:1px 5px}}
+@media (max-width:1180px){#tCons th,#tCons td{padding:4px 2px;font-size:11.5px}#tCons td input.o{min-width:74px;font-size:11.5px;padding:2px 3px}#tCons small.og,#tCons small.sub{max-width:96px;overflow:hidden;text-overflow:ellipsis}#tCons .tag{font-size:10px;padding:1px 5px}}
+/* previsto x realizado */
+.pr{background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--sh);padding:18px 20px;margin-top:14px}
+.prvazio{color:var(--mute);padding:20px 0}
+.prh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:flex-end;margin-bottom:14px}
+.prt{display:block;font:700 18px "Plus Jakarta Sans",Inter,sans-serif}.prs{color:var(--mute);font-size:13px}
+.prres{text-align:right}.prres small{display:block;color:var(--mute);font-size:12px;font-weight:600}.prres .big{font-size:clamp(22px,3vw,32px);font-weight:700}
+.prres.pos .big{color:var(--ok)}.prres.neg .big{color:var(--neg)}
+.prg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.prn{font-weight:600;font-size:13px;color:var(--mute);margin-bottom:6px}
+.prb{display:grid;grid-template-columns:70px minmax(0,1fr) auto;gap:8px;align-items:center;margin:4px 0;font-size:13px}
+.prb .lb{color:var(--mute)}.prb .bar{height:10px;background:light-dark(#eef2f8,#1b2a50);border-radius:6px;overflow:hidden}
+.prb .bar i{display:block;height:100%;border-radius:6px}.prb .pv{background:light-dark(#a9b8d6,#4a6296)}.prb .rz{background:var(--hot)}
+.prd{font-size:12px;font-weight:600;margin-top:4px;color:var(--mute)}.prd.pos{color:var(--ok)}.prd.neg{color:var(--neg)}
+.prhist{margin-top:16px;border-top:1px solid var(--line);padding-top:12px}
+.prr{display:grid;grid-template-columns:90px minmax(0,1fr) 120px;gap:10px;align-items:center;font-size:13px;padding:3px 6px;border-radius:6px}
+.prr.on{background:var(--hotsoft)}
+.prr .dv{position:relative;height:10px;background:linear-gradient(var(--line),var(--line)) 50%/1px 100% no-repeat}
+.prr .dv i{position:absolute;top:0;height:100%;border-radius:4px}.prr .dv i.pos{background:#46ac74}.prr .dv i.neg{background:var(--neg)}
+.okc{color:var(--ok)}
+@media (max-width:760px){.prg{grid-template-columns:minmax(0,1fr)}.prres{text-align:left}.prr{grid-template-columns:70px minmax(0,1fr) 100px}}
+.simc input.o{border-color:#46ac74!important;background:var(--okbg)!important}
+.siminfo{font-size:13px;font-weight:600;color:var(--ok);background:var(--okbg);padding:8px 12px;border-radius:10px}
+.fchip{font:inherit;font-size:14px;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 12px;box-shadow:var(--sh);cursor:pointer;min-height:36px;transition:transform .12s,box-shadow .12s,outline-color .12s}
+.fchip:hover{transform:translateY(-1px)}.fchip.on{outline:2px solid var(--hot);outline-offset:1px;font-weight:600}
+.fnote{align-self:center;font-size:13px;color:var(--mute)}
 /* cores por empresa */
 #tPag tr[class*=e-] td{background:var(--ec)}#tPag tr[class*=e-] td:first-child{box-shadow:inset 5px 0 0 var(--eb)}
 .e-LOG{--ec:light-dark(#e3ecff,#16285a);--eb:#0147ff}.e-CARGO{--ec:light-dark(#e3f5ea,#123524);--eb:#46ac74}
@@ -314,7 +341,7 @@ select.emp{font-weight:600}
   #tPag tr[class*=e-]{background:var(--ec)!important;border-left:5px solid var(--eb)!important}
   /* consolidado: dia e data no topo, saldo em destaque */
   #tCons td:nth-child(1){grid-column:1/-1}#tCons td:nth-child(1)::before{display:none}
-  #tCons td:nth-child(7){grid-column:1/-1;font-size:20px;border-top:1px solid var(--line)!important;padding-top:8px!important;margin-top:4px}
+  #tCons td:nth-child(9){grid-column:1/-1;font-size:20px;border-top:1px solid var(--line)!important;padding-top:8px!important;margin-top:4px}
   #tCons td{white-space:normal}#tCons small.og{max-width:none;white-space:normal}#tCons td input.o{max-width:none}
   /* movimento: fornecedor ocupa a linha, valor grande */
   #tPag td:nth-child(2){grid-column:1/-1;font-weight:600;order:-1}
@@ -455,6 +482,19 @@ async function recarregar(aviso){
 async function checarNovidades(){if(!sb||!versao||pendente||salvando)return;
   const {data}=await sb.from('fluxo_estado').select('versao').eq('id','principal').maybeSingle();
   if(data&&data.versao>versao)await recarregar('Dados atualizados por outro usuário.');}
+// saudação personalizada para quem está logado
+async function saudar(email){
+  let nome='';
+  try{const {data}=await sb.from('mov4_usuarios').select('nome').eq('email',email).maybeSingle();nome=(data&&data.nome)||''}catch(e){}
+  if(!nome)nome=(email.split('@')[0]||'').replace(/[._-]+/g,' ');
+  const pri=nome.trim().split(/\s+/)[0]||'';const N=pri.charAt(0).toUpperCase()+pri.slice(1).toLowerCase();
+  const h=new Date().getHours();const per=h<12?'Bom dia':h<18?'Boa tarde':'Boa noite';
+  const dia=['domingo','segunda-feira','terça-feira','quarta-feira','quinta-feira','sexta-feira','sábado'][new Date().getDay()];
+  const frases=[`ótima ${dia} para você`,`bom trabalho nesta ${dia}`,`que a ${dia} seja produtiva`,`vamos fechar o caixa de hoje`,`tudo pronto para bater o fluxo`,`que bom ter você por aqui`,`conte com o fluxo atualizado`];
+  // a frase muda a cada dia e é diferente para cada pessoa
+  let s=0;for(const c of (email+new Date().toDateString()))s=(s*31+c.charCodeAt(0))>>>0;
+  const el=document.getElementById('ola');el.textContent=`${per}, ${N}! ${frases[s%frases.length].charAt(0).toUpperCase()+frases[s%frases.length].slice(1)}.`;el.hidden=false;
+}
 let S;
 function sorted0(){return Object.keys(S.days).sort()[0]}
 function blank(){
@@ -475,6 +515,9 @@ if(S.reserva===undefined)S.reserva=30000;
 if(!S.lim)S.lim={};
 if(!S.emp)S.emp={};
 if(!S.recOv)S.recOv={};
+if(!S.antec)S.antec={};
+if(!S.simP)S.simP={};
+if(!S.pagOv)S.pagOv={};
 if(!S.hist)S.hist=SEED.hist||{};
 if(!S.histView)S.histView='mes';
 if(!S.antMig){S.antMig=1;if(S.antOv['2026-12-10']===1020777.98&&S.hist['2026-12-09'])delete S.antOv['2026-12-10'];}
@@ -546,7 +589,8 @@ function gd(D){
 function editStart(){const h=hojeISO();let p=addD(h,-1);for(let i=0;i<15&&!isUtil(p);i++)p=addD(p,-1);return p}
 function fecharDias(){
   const es=editStart();let n=0;
-  for(const x of serie()){if(!x.hist&&x.d<es){S.hist[x.d]=[x.ant,x.rec,x.orcR,r2(x.pag+(S.inclMan?x.man:0)-x.nao+x.venc),x.orcP,x.saldo,x.lim];(S.histOrig=S.histOrig||{})[x.d]='Fechado (ferramenta)';n++}}
+  for(const d of Object.keys(S.simP||{}))if(d<es){delete S.simP[d];n++}
+  for(const x of serie()){if(!x.hist&&x.d<es){S.hist[x.d]=[x.ant,x.rec,x.orcR,x.pagEf,x.orcP,x.saldo,x.lim,x.antec||0];(S.histOrig=S.histOrig||{})[x.d]='Fechado (ferramenta)';n++}}
   if(n)save();
 }
 function serie(){
@@ -555,9 +599,9 @@ function serie(){
   const live=sorted().filter(d=>!(d in S.hist));
   const all=[...new Set([...Object.keys(S.hist||{}),...live])].sort();
   for(const d of all){
-    if(d in S.hist){const[a,rc,oR,pg,oP,sd,lm]=S.hist[d];const ed=d>=es;
-      const ant=ed?(d in S.antOv?S.antOv[d]:(prev??a)):a;const saldo=ed?r2(ant+rc+oR-pg-oP):sd;const lim=ed?(d in S.lim?S.lim[d]:0):(lm||0);
-      out.push({d,hist:true,edit:ed,ant:r2(ant),antProprio:ed&&d in S.antOv,rec:rc,recErp:rc,temR:false,orcR:oR,pag:pg,exc:0,man:0,nao:0,venc:0,orcP:oP,saldo,lim,limProprio:ed&&d in S.lim,disp:r2(saldo+lim),origem:S.histOrig?.[d]||'Histórico (planilha)'});prev=saldo;continue}
+    if(d in S.hist){const[a,rc,oR,pg,oP,sd,lm,an0]=S.hist[d];const ed=d>=es;const antec=ed?(S.antec[d]??an0??0):(an0||0);
+      const ant=ed?(d in S.antOv?S.antOv[d]:(prev??a)):a;const sim=ed?(+S.simP[d]||0):0;const lim=ed?(d in S.lim?S.lim[d]:0):(lm||0);const saldo=ed?r2(ant+rc-antec+oR-pg+sim-oP+lim):sd;
+      out.push({d,hist:true,edit:ed,antec,sim,ant:r2(ant),antProprio:ed&&d in S.antOv,rec:rc,recErp:rc,temR:false,orcR:oR,pag:pg,exc:0,man:0,nao:0,venc:0,orcP:oP,saldo,lim,limProprio:ed&&d in S.lim,disp:saldo,origem:S.histOrig?.[d]||'Histórico (planilha)'});prev=saldo;continue}
     const x=gd(d);const o=S.orc[d]||{};
     const orcR=o.r??x.orcR, orcP=o.p??r2((x.orcP||0)+(isFds(d)?0:(+S.reserva||0)));
     const man=sumv(x.srcs.flatMap(s=>S.manuais[s]||[]).concat(x.srcs.includes(d)?[]:(S.manuais[d]||[])));
@@ -569,8 +613,10 @@ function serie(){
     const ant=d in S.antOv?S.antOv[d]:(prev===null?(x.anterior||0):prev);
     const lim=d in S.lim?S.lim[d]:0;
     const rl=S.realiz[d]||[];const ov=d in (S.recOv||{});const temR=rl.length>0||ov;const recEf=ov?S.recOv[d]:(rl.length?sumv(rl):x.receber);
-    const saldo=r2(ant+recEf+orcR-x.pagar+exc-orcP-(S.inclMan?man:0)+nao-venc);
-    out.push({d,ant:r2(ant),antProprio:d in S.antOv,recOv:ov,rec:recEf,recErp:x.receber,temR,orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:r2(saldo+lim),origem:x.origem});prev=saldo;limPrev=lim;
+    const antec=+S.antec[d]||0;const sim=+S.simP[d]||0;
+    const pOv=d in S.pagOv;const pagEf=pOv?S.pagOv[d]:r2(x.pagar-exc+(S.inclMan?man:0)-nao+venc);
+    const saldo=r2(ant+recEf-antec+sim+orcR-pagEf-orcP+lim);
+    out.push({d,pagOv:pOv,pagEf,antec,sim,ant:r2(ant),antProprio:d in S.antOv,recOv:ov,rec:recEf,recErp:x.receber,temR,orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:saldo,origem:x.origem});prev=saldo;limPrev=lim;
   }
   return out;
 }
@@ -583,46 +629,50 @@ function renderKpis(sr){
   const k=(t,v,s,cls)=>`<div class="k ${cls||''}"><b>${esc(t)}</b><span class="big ${v<0?'neg':''}">R$ ${brl(v)}</span><small>${esc(s)}</small></div>`;
   const hj=hojeISO();const prox=fut.find(x=>x.d>hj&&isUtil(x.d))||fut[fut.length-1]||sr[sr.length-1];
   const amanha=prox.d===addD(hj,1);
-  $('#kpis').innerHTML=k(amanha?'Saldo previsto para amanhã':'Saldo previsto para o próximo dia útil',prox.saldo,DOW[dt(prox.d).getDay()]+' '+fmtD(prox.d)+' · anterior '+brl(prox.ant)+' · a receber '+brl(prox.rec)+' · a pagar '+brl(r2(prox.pag+(S.inclMan?prox.man:0))),'hero')
+  $('#kpis').innerHTML=k(amanha?'Saldo previsto para amanhã':'Saldo previsto para o próximo dia útil',prox.saldo,DOW[dt(prox.d).getDay()]+' '+fmtD(prox.d)+' · anterior '+brl(prox.ant)+' · a receber '+brl(r2(prox.rec-(prox.antec||0)))+' · a pagar '+brl(r2((prox.hist?prox.pag:prox.pagEf)-(prox.sim||0)))+(prox.sim?' (com simulação)':''),'hero')
     +k((sel.temR?'Recebido no banco em ':'A receber em ')+fmtD(sel.d),sel.rec,sel.temR?'ERP previa '+brl(sel.recErp)+' · diferença '+brl(r2(sel.rec-sel.recErp)):'previsão do ERP — lance o valor do banco no movimento do dia')
     +k('A pagar em '+fmtD(sel.d),r2(sel.pag+(S.inclMan?sel.man:0)-sel.nao+sel.venc),'ERP '+brl(sel.pag)+' + manuais '+brl(sel.man)+(sel.nao?' − não pagar '+brl(sel.nao):'')+(sel.venc?' + vencidos '+brl(sel.venc):''))
     +k('Saldo de '+fmtD(sel.d),sel.saldo,'anterior '+brl(sel.ant));
-  $('#cap').textContent='Saldo projetado ao fim de cada dia = anterior + a receber + orçamento − a pagar − orçamento'+(S.inclMan?' − manuais':'')+' (títulos “NÃO PAGAR” saem do dia; vencidos programados entram na data escolhida).'+(S.exemplo?' Carregado com o seu relatório do ERP de 10/12 e a Base de Dados da planilha enviada.':'');
+  $('#cap').textContent='Previsto = o que veio no relatório do ERP para o dia, mais orçamentos e a reserva diária. Realizado = como o dia ficou depois de ajustado: recebido no banco, manuais, não pagar, excluídos e orçamentos digitados.'+(S.exemplo?' Carregado com o seu relatório do ERP de 10/12 e a Base de Dados da planilha enviada.':'');
 }
 
-const svg=$('#chart'),tip=$('#tip');let SR=[];
-function draw(){
-  const W=svg.clientWidth,H=svg.clientHeight;if(!W||!SR.length){svg.innerHTML='';return}
-  const L=W<520?60:74,R=16,T=18,B=28;const n=SR.length;
-  const vals=SR.map(x=>x.saldo);let lo=Math.min(0,...vals),hi=Math.max(0,...vals);if(hi===lo)hi=lo+1;
-  const pad=(hi-lo)*.08;lo-=pad;hi+=pad;
-  const X=i=>L+(n<2?0:i*(W-L-R)/(n-1)),Y=v=>T+(hi-v)*(H-T-B)/(hi-lo);
-  let g='';const tk=5;
-  for(let i=0;i<=tk;i++){const v=lo+(hi-lo)*i/tk;g+=`<line x1="${L}" x2="${W-R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)" stroke-width="1"/><text x="${L-6}" y="${Y(v)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${esc(brlK(v))}</text>`}
-  g+=`<line x1="${L}" x2="${W-R}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mute)" stroke-width="1.2" stroke-dasharray="4 4"/>`;
-  const step=Math.max(1,Math.ceil(n/(W<520?4:8)));
-  SR.forEach((x,i)=>{if(i%step===0)g+=`<text x="${X(i)}" y="${H-8}" text-anchor="middle" font-size="12" fill="var(--mute)">${esc(fmtD(x.d).slice(0,5))}</text>`});
-  const pts=SR.map((x,i)=>X(i)+','+Y(x.saldo)).join(' ');
-  g+=`<clipPath id="cneg"><rect x="0" y="${Y(0)}" width="${W}" height="${H}"/></clipPath>`;
-  g+=`<polygon points="${X(0)},${Y(0)} ${pts} ${X(n-1)},${Y(0)}" fill="var(--neg)" opacity=".12" clip-path="url(#cneg)"/>`;
-  g+=`<polyline points="${pts}" fill="none" stroke="var(--hot)" stroke-width="2.5" stroke-linejoin="round"/>`;
-  const mi=vals.indexOf(Math.min(...vals));
-  g+=`<circle cx="${X(mi)}" cy="${Y(vals[mi])}" r="6" fill="var(--neg)" stroke="var(--panel)" stroke-width="2"/>`;
-  g+=`<line id="xh" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/><circle id="xd" r="5" fill="var(--ink)" stroke="var(--panel)" stroke-width="2" visibility="hidden"/>`;
-  g+=`<rect x="${L}" y="0" width="${W-L-R}" height="${H}" fill="transparent" id="hit"/>`;
-  svg.innerHTML=g;
-  const hit=svg.querySelector('#hit'),xh=svg.querySelector('#xh'),xd=svg.querySelector('#xd');
-  const mv=e=>{const r=svg.getBoundingClientRect();const px=e.clientX-r.left;const i=Math.max(0,Math.min(n-1,Math.round((px-L)/((W-L-R)/Math.max(1,n-1)))));const x=SR[i];
-    xh.setAttribute('x1',X(i));xh.setAttribute('x2',X(i));xh.setAttribute('visibility','visible');xd.setAttribute('cx',X(i));xd.setAttribute('cy',Y(x.saldo));xd.setAttribute('visibility','visible');
-    tip.style.display='block';tip.textContent=`${DOW[dt(x.d).getDay()]} ${fmtD(x.d)} · saldo R$ ${brl(x.saldo)}`;
-    const tw=tip.offsetWidth;tip.style.left=Math.min(W-tw-4,Math.max(4,X(i)-tw/2))+'px';tip.style.top=Math.max(2,Y(x.saldo)-40)+'px'};
-  hit.addEventListener('pointermove',mv);hit.addEventListener('pointerleave',()=>{tip.style.display='none';xh.setAttribute('visibility','hidden');xd.setAttribute('visibility','hidden')});
-  hit.addEventListener('click',e=>{mv(e);const r=svg.getBoundingClientRect();const i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left-L)/((W-L-R)/Math.max(1,n-1)))));S.sel=SR[i].d;save();tab('dia');render()});
+let SR=[];
+// ---------- previsto x realizado ----------
+// previsto = o que o relatório do ERP trouxe para o dia (+ orçamentos e reserva padrão)
+// realizado = como o dia ficou depois de ajustado/fechado (recebido no banco, manuais, não pagar, excluídos, orçamentos digitados)
+function prevReal(){
+  const hj=hojeISO();const rows=serie();const out=[];
+  for(const x of rows){
+    if(x.d>hj||isFds(x.d))continue;
+    const temSrc=(srcsOf(x.d)||[]).some(s=>S.days[s]);if(!temSrc)continue;
+    const g=gd(x.d);
+    const an=+x.antec||0;const pE=r2(g.receber-an+g.orcR),pS=r2(g.pagar+g.orcP+(+S.reserva||0));
+    const rE=r2(x.rec-an+x.orcR),rS=r2((x.hist?x.pag:x.pagEf)+x.orcP);
+    out.push({d:x.d,parcial:x.d===hj,pE,pS,pR:r2(pE-pS),rE,rS,rR:r2(rE-rS)});
+  }
+  return out;
 }
-const ro=new ResizeObserver(draw);ro.observe(svg);
+function draw(){
+  const box=$('#pr');if(!box||!S)return;
+  const L=prevReal();
+  if(!L.length){box.innerHTML='<div class="prvazio">O comparativo previsto x realizado aparece a partir do primeiro dia montado com o relatório do ERP.</div>';return}
+  const fech=L.filter(x=>!x.parcial);const foco=fech[fech.length-1]||L[L.length-1];
+  const linha=(nome,p,r,inv)=>{const dif=r2(r-p);const bom=inv===true?dif<=0:dif>=0;const mx=Math.max(Math.abs(p),Math.abs(r),1);
+    return `<div class="prl"><div class="prn">${nome}</div>
+      <div class="prb"><span class="lb">Previsto</span><span class="bar"><i class="pv" style="width:${Math.abs(p)/mx*100}%"></i></span><span class="num">${brl(p)}</span></div>
+      <div class="prb"><span class="lb">Realizado</span><span class="bar"><i class="rz" style="width:${Math.abs(r)/mx*100}%"></i></span><span class="num"><b>${brl(r)}</b></span></div>
+      <div class="prd ${dif===0?'':bom?'pos':'neg'}">${dif===0?'Igual ao previsto':(dif>0?'+':'−')+' R$ '+brl(Math.abs(dif))+(inv==='r'?(dif>0?' acima do previsto':' abaixo do previsto'):inv?(dif>0?' a mais de saída':' a menos de saída'):(dif>0?' a mais de entrada':' a menos de entrada'))}</div></div>`};
+  const res=r2(foco.rR-foco.pR);
+  const hist=L.slice(-12);const mxd=Math.max(1,...hist.map(x=>Math.abs(x.rR-x.pR)));
+  box.innerHTML=`<div class="prh"><div><b class="prt">Previsto x realizado</b><span class="prs">${DOW[dt(foco.d).getDay()]} ${fmtD(foco.d)}${foco.parcial?' · dia em andamento':foco.d===editStart()?' · dia aberto, ainda pode ser ajustado':' · fechado'}</span></div>
+    <div class="prres ${res>=0?'pos':'neg'}"><small>${res>=0?'Sobrou em relação ao previsto':'Faltou em relação ao previsto'}</small><span class="big">R$ ${brl(Math.abs(res))}</span></div></div>
+    <div class="prg">${linha('Entradas (a receber + orç.)',foco.pE,foco.rE)}${linha('Saídas (a pagar + orç.)',foco.pS,foco.rS,true)}${linha('Resultado do dia',foco.pR,foco.rR,'r')}</div>
+    <div class="prhist"><div class="prn">Diferença do resultado por dia (realizado − previsto)</div>${hist.map(x=>{const v=r2(x.rR-x.pR);return `<div class="prr ${x.d===foco.d?'on':''}"><span>${DOW[dt(x.d).getDay()].slice(0,3)} ${fmtD(x.d).slice(0,5)}${x.parcial?' (hoje)':''}</span><span class="dv"><i class="${v>=0?'pos':'neg'}" style="width:${Math.abs(v)/mxd*50}%;${v>=0?'left:50%':'right:50%'}"></i></span><span class="num ${v>=0?'okc':'neg'}">${v>=0?'+':'−'}${brl(Math.abs(v))}</span></div>`}).join('')}</div>`;
+}
+
 
 const visivel=sr=>sr.filter(x=>!x.hist||x.edit||S.histView==='tudo'||(S.histView==='mes'&&x.d.slice(0,7)===(sr.find(y=>!y.hist)||{d:hojeISO()}).d.slice(0,7)));
-const inp=(k,v,l,cls)=>`<input class="o ${cls||''}" data-k="${k}" value="${v?brl(v):(k==='lim'?'':brl(v))}" ${k==='lim'?'placeholder="–"':''} aria-label="${l}">`;
+const inp=(k,v,l,cls)=>`<input class="o ${cls||''}" data-k="${k}" value="${v?brl(v):((k==='lim'||k==='antec'||k==='sim')?'':brl(v))}" ${(k==='lim'||k==='antec'||k==='sim')?'placeholder="–"':''} aria-label="${l}">`;
 const sub=(t,c)=>t?`<small class="sub ${c||''}">${t}</small>`:'';
 function linhaCons(x){
   const hoje=x.d===hojeISO(),ab=!x.hist&&x.d===editStart();
@@ -632,18 +682,25 @@ function linhaCons(x){
   const ed=!x.hist||x.edit;
   const ogS=og.includes(' · ')?og.split(' · ').slice(1).join(' · '):'';
   const dia=`<td title="${esc(og)}"><div class="dia"><b>${DOW[dt(x.d).getDay()]}</b><span class="dt">${fmtD(x.d).slice(0,5)}</span>${tag}</div>${feriado(x.d)?sub('Feriado: '+esc(feriado(x.d))):''}${sub(esc(ogS),'og')}</td>`;
-  const rec=x.hist?(x.edit?inp('h1',x.rec,'A receber'):(x.rec?brl(x.rec):'')):(x.temR?`<b>${brl(x.rec)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(x.recErp));
+  const rec=x.hist?(x.edit?inp('h1',x.rec,'A receber'):(x.rec?brl(x.rec):'')):(ab?inp('rec',x.rec,'A receber (valor final do dia)')+sub(x.temR?'ERP '+brl(x.recErp):''):(x.temR?`<b>${brl(x.rec)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(x.recErp)));
+  const anC=(ed&&!isFds(x.d))?inp('antec',x.antec,'Antecipação (abate do a receber)','antec')+(x.antec?sub('líquido '+brl(r2(x.rec-x.antec))):''):(x.antec?brl(x.antec):'');
   const oR=x.hist?(x.edit?inp('h2',x.orcR,'Orçamento a receber'):(x.orcR?brl(x.orcR):'')):inp('r',x.orcR,'Orçamento a receber');
-  const pagV=x.hist?x.pag:r2(x.pag+(S.inclMan?x.man:0));
-  const pag=x.hist&&x.edit?inp('h3',x.pag,'A pagar'):`<b>${pagV||!x.hist?brl(pagV):''}</b>${sub(x.nao?'não pagar −'+brl(x.nao):'','neg')}${sub(x.venc?'vencidos +'+brl(x.venc):'')}`;
+  const pagV=x.hist?x.pag:(x.pagOv?x.pagEf:r2(x.pag+(S.inclMan?x.man:0)));
+  const pag=x.hist&&x.edit?inp('h3',x.pag,'A pagar'):(ab&&!x.hist)?inp('pagx',x.pagEf,'A pagar (valor final do dia)')+sub(x.pagOv?'calculado '+brl(r2(x.pag+(S.inclMan?x.man:0)-x.nao+x.venc)):''):`<b>${pagV||!x.hist?brl(pagV):''}</b>${sub(x.nao?'não pagar −'+brl(x.nao):'','neg')}${sub(x.venc?'vencidos +'+brl(x.venc):'')}`;
+  const simC=(ed&&!isFds(x.d))?inp('sim',x.sim,'Simular não pagar (subtrai do a pagar)','sim')+(x.sim?sub('pagaria '+brl(r2(pagV-x.sim)),'okc'):''):'';
   const oP=x.hist?(x.edit?inp('h4',x.orcP,'Orçamento a pagar'):(x.orcP?brl(x.orcP):'')):inp('p',x.orcP,'Orçamento a pagar');
-  const lim=ed?inp('lim',x.lim,'Limite cash','lim')+(x.lim?sub('saldo + limite '+brl(x.disp),x.disp<0?'neg':''):''):'';
-  return `<tr class="${ed&&!x.hist?'click ':''}${cls} ${isFds(x.d)?'fds':''}" data-d="${x.d}">${dia}<td class="num ${x.ant<0?'neg':''}">${brl(x.ant)}</td><td class="num">${rec}</td><td class="num">${oR}</td><td class="num">${pag}</td><td class="num">${oP}</td><td class="num ${x.saldo<0?'neg':''}"><b>${brl(x.saldo)}</b></td><td class="num">${lim}</td></tr>`;
+  const lim=ed?inp('lim',x.lim,'Limite cash (soma no saldo)','lim'):(x.lim?brl(x.lim):'');
+  return `<tr class="${ed&&!x.hist?'click ':''}${cls} ${isFds(x.d)?'fds':''}" data-d="${x.d}">${dia}<td class="num ${x.ant<0?'neg':''}">${brl(x.ant)}</td><td class="num">${rec}</td><td class="num">${anC}</td><td class="num">${oR}</td><td class="num">${pag}</td><td class="num ${x.sim?'simc':''}">${simC}</td><td class="num">${oP}</td><td class="num ${x.saldo<0?'neg':''}"><b>${brl(x.saldo)}</b></td><td class="num">${lim}</td></tr>`;
 }
-function renderCons(sr){sr=visivel(sr);$('#tCons tbody').innerHTML=sr.map(linhaCons).join('')}
+function renderCons(sr){sr=visivel(sr);$('#tCons tbody').innerHTML=sr.map(linhaCons).join('');
+  const ks=Object.keys(S.simP||{}).filter(k=>S.simP[k]);const tot=r2(ks.reduce((a,k)=>a+S.simP[k],0));
+  $('#simInfo').hidden=$('#bSim').hidden=!ks.length;$('#simInfo').textContent=ks.length?`Simulação ativa: R$ ${brl(tot)} sem pagar em ${ks.length} dia(s) — o saldo já mostra o efeito`:'';}
 const pnum=s=>{s=String(s).trim().replace(/^R\$\s*/,'');if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return parseFloat(s)||0};
 $('#tCons').addEventListener('change',e=>{const i=e.target.closest('input.o');if(!i)return;const d=i.closest('tr').dataset.d;
   if(/^h[1-4]$/.test(i.dataset.k)&&S.hist[d]){S.hist[d][+i.dataset.k[1]]=pnum(i.value);save();render();return}
+  if(i.dataset.k==='pagx'){if(i.value.trim()==='')delete S.pagOv[d];else S.pagOv[d]=pnum(i.value);save();render();return}
+  if(i.dataset.k==='sim'){if(i.value.trim()===''||pnum(i.value)===0)delete S.simP[d];else S.simP[d]=Math.abs(pnum(i.value));save();render();return}
+  if(i.dataset.k==='antec'){if(i.value.trim()===''||pnum(i.value)===0)delete S.antec[d];else S.antec[d]=Math.abs(pnum(i.value));save();render();return}
   if(i.dataset.k==='rec'){if(i.value.trim()==='')delete S.recOv[d];else S.recOv[d]=pnum(i.value);save();render();return}
   if(i.dataset.k==='ant'){if(i.value.trim()==='')delete S.antOv[d];else S.antOv[d]=pnum(i.value);save();render();return}
   if(i.dataset.k==='lim'){if(i.value.trim()==='')delete S.lim[d];else S.lim[d]=pnum(i.value);save();render();return}
@@ -672,10 +729,13 @@ function renderDia(){
   const ds=sorted();if(!ds.includes(S.sel))S.sel=ds[0];
   $('#selDia').innerHTML=ds.map(d=>`<option value="${d}" ${d===S.sel?'selected':''}>${DOW[dt(d).getDay()]} ${fmtD(d)}${gd(d).pagarItens?'':' (só totais)'}</option>`).join('');
   const d=S.sel;if(!d)return;const x=gd(d);
-  const rows=dayRows(d);
+  let rows=dayRows(d);
   const fimS=r=>r.src&&r.src!==d?`<span class="tag" style="margin-left:6px">vence ${DOW[dt(r.src).getDay()].slice(0,3).toLowerCase()} ${fmtD(r.src).slice(0,5)}</span>`:'';
   const bySt={};rows.forEach(r=>{const k=r.st||'Sem status';bySt[k]=r2((bySt[k]||0)+r.valor)});
-  $('#sumDia').innerHTML=`<span><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></span>`+Object.entries(bySt).map(([k,v])=>`<span>${esc(k)}: R$ ${brl(v)}</span>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<span class="e-${e} empchip">${e}: R$ ${brl(v)}</span>`:''}).join('');
+  const fAt=(t,v)=>FILTRO&&FILTRO.t===t&&FILTRO.v===v?' on':'';
+  $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')
+    +(FILTRO?`<span class="fnote">Mostrando só ${FILTRO.t==='emp'?'a empresa':'o status'} <b>${esc(FILTRO.v)}</b> · clique em “Total a pagar” para ver tudo</span>`:'');
+  if(FILTRO)rows=rows.filter(r=>FILTRO.t==='emp'?r.emp===FILTRO.v:(r.st||'Sem status')===FILTRO.v);
   $('#tPag tbody').innerHTML=x.pagarItens?rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-k="${esc(r.key||'')}" data-id="${esc(r.id||'')}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${r.tipo==='man'?'<span class="tag man">SEM LANÇAMENTO</span>':esc(r.doc)}</td><td>${esc(r.nome)}${fimS(r)}${r.dup?`<span class="dup">Mesmo valor já está no ERP: doc ${esc(r.dup.doc)} – ${esc(fullName(r.dup.nome))}. Remova o manual se for o mesmo.</span>`:''}</td><td class="num">${brl(r.valor)}</td><td><select aria-label="Status">${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td>${r.tipo==='man'?'<button class="x">Remover</button>':'<button class="x" data-a="excl">Excluir</button>'}</td></tr>`).join('')
     :`<tr><td colspan="6">Este dia veio só com totais da planilha (A pagar R$ ${brl(x.pagar)}). Importe o relatório do ERP para ver os títulos.</td></tr>`+rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-id="${esc(r.id)}" class="${r.st===NP?'np':''}${eCls(r)}"><td><span class="tag man">SEM LANÇAMENTO</span></td><td>${esc(r.nome)}</td><td class="num">${brl(r.valor)}</td><td><select>${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td><button class="x">Remover</button></td></tr>`).join('');
   const rl=S.realiz[d]||[];const tot=sumv(rl);
@@ -693,7 +753,9 @@ $('#fRec').addEventListener('submit',e=>{e.preventDefault();const v=pnum($('#rVa
   (S.realiz[S.sel]=S.realiz[S.sel]||[]).push({id:uid(),conta:$('#rConta').value.trim(),valor:v});$('#rVal').value='';$('#rConta').value='';save();render();$('#rConta').focus()});
 $('#tRl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const id=b.closest('tr').dataset.r;S.realiz[S.sel]=(S.realiz[S.sel]||[]).filter(r=>r.id!==id);if(!S.realiz[S.sel].length)delete S.realiz[S.sel];save();render()});
 $('#tExc').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;delete S.excl[b.closest('tr').dataset.k];save();render();msg('Documento restaurado.')});
-$('#selDia').addEventListener('change',e=>{S.sel=e.target.value;save();render()});
+let FILTRO=null;
+$('#sumDia').addEventListener('click',e=>{const b=e.target.closest('.fchip');if(!b)return;const t=b.dataset.ft;FILTRO=(!t||(FILTRO&&FILTRO.t===t&&FILTRO.v===b.dataset.fv))?null:{t,v:b.dataset.fv};renderDia();if(FILTRO)document.getElementById('tPag').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'})});
+$('#selDia').addEventListener('change',e=>{S.sel=e.target.value;FILTRO=null;save();render()});
 $('#tPag').addEventListener('change',e=>{const s=e.target.closest('select');if(!s)return;const tr=s.closest('tr');
   const d=S.sel;
   if(s.classList.contains('emp')){const v=s.value;
@@ -755,6 +817,7 @@ function renderAb(){const e=Object.entries(S.antOv).sort();
   $('#tAb tbody').innerHTML=e.map(([d,v])=>`<tr data-d="${d}"><td>${fmtD(d)}</td><td class="num ${v<0?'neg':''}">R$ ${brl(v)}</td><td style="width:1%"><button class="x">Remover</button></td></tr>`).join('')||'<tr><td>Nenhum saldo de abertura definido.</td></tr>'}
 $('#fAb').addEventListener('submit',e=>{e.preventDefault();const d=$('#abD').value;if(!d)return;S.antOv[d]=pnum($('#abV').value);$('#abD').value='';$('#abV').value='';save();render();msg('Saldo de abertura de '+fmtD(d)+' definido.')});
 $('#tAb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;delete S.antOv[b.closest('tr').dataset.d];save();render()});
+$('#bSim').addEventListener('click',()=>{S.simP={};save();render();msg('Simulações apagadas. Saldo voltou ao normal.')});
 $('#hv').addEventListener('change',e=>{S.histView=e.target.value;save();render()});
 function render(){fecharDias();SR=visivel(serie());$('#hv').value=S.histView;renderFer();renderAb();renderVenc();renderKpis(SR);draw();renderCons(SR);renderDia();$('#cRes').value=S.reserva||0;$('#cFds').checked=S.fimSemana!==false;$('#cMan').checked=!!S.inclMan}
 $('#cRes').addEventListener('change',e=>{S.reserva=pnum(e.target.value);save();render()});
@@ -815,18 +878,18 @@ function exportar(){
   const wb=XLSX.utils.book_new();
   // Fluxo de Caixa com fórmulas
   const F={};const put=(r,c,o)=>{F[XLSX.utils.encode_cell({r,c})]=o};
-  ['Dia Semana','Vencimento','Anterior','A Receber','Orçamento','A Pagar (ERP + manuais)','Não Pagar','Vencidos','Orçamento','Saldo','A Receber ERP (previsto)','Limite cash','Saldo + limite'].forEach((h,c)=>put(0,c,cell(h)));
+  ['Dia Semana','Vencimento','Anterior','A Receber','Orçamento','A Pagar (ERP + manuais)','Não Pagar','Vencidos','Orçamento','Saldo','A Receber ERP (previsto)','Limite cash','Antecipação','Simulação (não pagar)'].forEach((h,c)=>put(0,c,cell(h)));
   sr.forEach((x,i)=>{const r=i+1,R=r+1;
     put(r,0,cell(DOW[dt(x.d).getDay()]));put(r,1,{t:'n',v:serial(x.d),z:'dd/mm/yyyy'});
     put(r,2,(i===0||x.antProprio)?cell(x.ant):{t:'n',f:`J${R-1}`,v:x.ant,z:'#,##0.00'});
-    put(r,3,cell(x.rec));put(r,4,cell(x.orcR));put(r,5,cell(r2(x.pag+(S.inclMan?x.man:0))));put(r,6,cell(x.nao));put(r,7,cell(x.venc));put(r,8,cell(x.orcP));
-    put(r,10,cell(x.recErp));put(r,11,cell(x.lim));put(r,12,{t:'n',f:`J${R}+L${R}`,v:x.disp,z:'#,##0.00'});put(r,9,{t:'n',f:`C${R}+D${R}+E${R}-F${R}+G${R}-H${R}-I${R}`,v:x.saldo,z:'#,##0.00'})});
-  F['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:sr.length,c:12}});F['!cols']=[{wch:11},{wch:12},...Array(11).fill({wch:16})];F['!autofilter']={ref:'A1:M1'};
+    put(r,3,cell(x.rec));put(r,4,cell(x.orcR));put(r,5,cell(x.pagOv?x.pagEf:(x.hist?x.pag:r2(x.pag+(S.inclMan?x.man:0)))));put(r,6,cell(x.pagOv?0:x.nao));put(r,7,cell(x.pagOv?0:x.venc));put(r,8,cell(x.orcP));
+    put(r,10,cell(x.recErp));put(r,11,cell(x.lim||0));put(r,12,cell(x.antec||0));put(r,13,cell(x.sim||0));put(r,9,{t:'n',f:`C${R}+D${R}-M${R}+E${R}-F${R}+N${R}+G${R}-H${R}-I${R}+L${R}`,v:x.saldo,z:'#,##0.00'})});
+  F['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:sr.length,c:13}});F['!cols']=[{wch:11},{wch:12},...Array(12).fill({wch:16})];F['!autofilter']={ref:'A1:N1'};
   XLSX.utils.book_append_sheet(wb,F,'Fluxo de Caixa');
   // Base de Dados (mesmas colunas da planilha atual, para colar)
   const B=[['Vencimento','Anterior','A Receber','Orçamento','A Pagar','Orçamento','Saldo']];
   const bs=XLSX.utils.aoa_to_sheet(B);
-  sr.forEach((x,i)=>{const r=i+1;[{t:'n',v:serial(x.d),z:'dd/mm/yyyy'},cell(x.ant),cell(x.rec),cell(x.orcR),cell(r2(x.pag+(S.inclMan?x.man:0)-x.nao+x.venc)),cell(x.orcP),cell(x.saldo)].forEach((o,c)=>bs[XLSX.utils.encode_cell({r,c})]=o)});
+  sr.forEach((x,i)=>{const r=i+1;[{t:'n',v:serial(x.d),z:'dd/mm/yyyy'},cell(x.ant),cell(r2(x.rec-(x.antec||0))),cell(x.orcR),cell(r2((x.hist?x.pag:x.pagEf)-(x.sim||0))),cell(x.orcP),cell(x.saldo)].forEach((o,c)=>bs[XLSX.utils.encode_cell({r,c})]=o)});
   bs['!ref']=XLSX.utils.encode_range({s:{r:0,c:0},e:{r:sr.length,c:6}});bs['!cols']=Array(7).fill({wch:15});
   XLSX.utils.book_append_sheet(wb,bs,'Base de Dados');
   // aba do dia no layout DD.MM
@@ -887,7 +950,7 @@ else (async()=>{
           S=o;normaliza();const {error}=await sb.from('fluxo_estado').insert({id:'principal',dados:S,versao:1});if(error)throw error;
           $('#lPrim').hidden=true;await entrar()}catch(err){$('#lErr').textContent='Não consegui enviar: '+(err.message||err)}};
         return}
-      const u=(await sb.auth.getUser()).data.user;usuario=u?.email||'';
+      const u=(await sb.auth.getUser()).data.user;usuario=u?.email||'';saudar(usuario);
       L.hidden=true;$('#nuvem').hidden=false;$('#bSair').hidden=false;rotular();
       setInterval(checarNovidades,60000);addEventListener('focus',checarNovidades);
     }catch(e){$('#lErr').textContent='Erro ao carregar: '+(e.message||e)}
