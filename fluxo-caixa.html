@@ -51,7 +51,7 @@ button,select,input{font:inherit;font-size:15px;color:var(--ink)}
   </div>
 </header>
 <div class="band" style="padding-top:0;padding-bottom:0">
-  <div id="drop" tabindex="0">Solte aqui o relatório do ERP em Excel (.xls) ou PDF — pode ser um período inteiro — ou clique para escolher</div>
+  <div id="drop" tabindex="0">Solte aqui os relatórios do ERP — o 184 (títulos) e o RIT1ANW (totais por dia), juntos ou separados — ou clique para escolher</div>
   <input type="file" id="fIn" accept=".xls,.xlsx,.pdf,application/pdf,application/vnd.ms-excel" multiple hidden>
   <div id="msg" role="status"></div>
 </div>
@@ -185,7 +185,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
       </div>
       <div class="howto"><h2>Rotina diária sugerida</h2><ol>
         <li>No ERP, gere o “Fluxo de Caixa Previsto – Consolidado” com <b>data inicial = hoje</b> e <b>data final = o fim do horizonte</b> (ex.: 6 meses) e exporte em <b>Excel (.xls)</b> — é o formato mais confiável. PDF também funciona.</li>
-        <li>Arraste o arquivo aqui. Cada dia do relatório substitui o anterior; status e orçamentos que você já marcou continuam.</li>
+        <li>Arraste os dois arquivos aqui (pode ser junto): o <b>184</b> (títulos do dia) e o <b>RIT1ANW</b> (totais de todos os dias seguintes). Cada dia do relatório substitui o anterior; status e orçamentos que você já marcou continuam.</li>
         <li>Em “Movimento do dia”, inclua os manuais (SVC, adiantamentos, impostos sem lançamento). Quando o título entra no ERP com o mesmo valor, o manual é sinalizado para você remover.</li>
         <li>Clique em “Exportar Excel”: sai a aba Fluxo de Caixa com fórmulas, a Base de Dados pronta para colar e a aba DD.MM do dia.</li>
       </ol></div>
@@ -423,7 +423,7 @@ function parseSheetRows(rows){
     const r=(r0||[]).concat(Array(7).fill(''));
     if(r.every(c=>c===''||c==null))continue;
     const data=toISO(r[0]);
-    if(data&&isN(r[1])&&isN(r[2])&&isN(r[4])){
+    if(data&&isN(r[1])&&isN(r[2])&&isN(r[4])&&isN(r[6])){
       cur={data,anterior:r[1],receber:r[2],orcR:num(r[3]),pagar:r[4],orcP:num(r[5]),saldo:num(r[6]),receberItens:[],pagarItens:[]};days.push(cur);continue;
     }
     if(!cur)continue;
@@ -841,11 +841,24 @@ async function readSheet(file){
   return days;
 }
 async function importar(files){
-  let n=0,warn=[];
+  let n=0,nr=0,manteve=0,warn=[];
   for(const f of files){
     try{const days=/\.(xls|xlsx|xlsm|csv)$/i.test(f.name)?await readSheet(f):await readPdf(f);const orig=/\.pdf$/i.test(f.name)?'PDF':'Excel ERP';
       if(!days.length){warn.push(f.name+': nenhum dia encontrado');continue}
       if(S.exemplo){S.exemplo=false}
+      // resumo diário (RIT1ANW): só totais por dia, sem títulos
+      const resumo=days.every(d=>!d.pagarItens.length&&!d.receberItens.length);
+      if(resumo){
+        for(const d of days){
+          const ex=S.days[d.data];
+          if(ex&&ex.pagarItens&&ex.pagarItens.length){ // dia já detalhado pelo 184: mantém e confere
+            manteve++;
+            const dif=(a,b,t)=>{if(Math.abs(a-b)>0.05)warn.push(`${fmtD(d.data)}: ${t} no resumo (${brl(b)}) difere do 184 (${brl(a)})`)};
+            dif(ex.pagar,d.pagar,'a pagar');dif(ex.receber,d.receber,'a receber');continue}
+          S.days[d.data]={data:d.data,anterior:0,receber:d.receber,orcR:d.orcR,pagar:d.pagar,orcP:d.orcP,receberItens:null,pagarItens:null,origem:'Resumo RIT1ANW'};nr++;
+        }
+        continue;
+      }
       for(const d of days){
         const ck=(a,b,t)=>{if(Math.abs(sumv(a)-b)>0.05)warn.push(`${fmtD(d.data)}: soma dos títulos ${t} (${brl(sumv(a))}) difere do total (${brl(b)})`)};
         ck(d.pagarItens,d.pagar,'a pagar');ck(d.receberItens,d.receber,'a receber');
@@ -855,7 +868,8 @@ async function importar(files){
     }catch(e){warn.push(f.name+': '+e.message)}
   }
   save();render();
-  msg(n?`${n} dia(s) importado(s).`+(warn.length?' Atenção: '+warn.join(' · '):' Totais conferidos com o relatório.'):'Nada importado. '+warn.join(' · '),!n||warn.length);
+  const partes=[];if(n)partes.push(`${n} dia(s) com títulos (184)`);if(nr)partes.push(`${nr} dia(s) de totais (resumo)`);if(manteve)partes.push(`${manteve} dia(s) do resumo mantidos pelo 184`);
+  msg(partes.length?'Importado: '+partes.join(' · ')+'.'+(warn.length?' Atenção: '+warn.slice(0,6).join(' · ')+(warn.length>6?` (+${warn.length-6})`:''):' Totais conferidos.'):'Nada importado. '+warn.join(' · '),!partes.length||warn.length);
 }
 const fIn=$('#fIn'),drop=$('#drop');
 $('#bPdf').onclick=()=>fIn.click();drop.onclick=()=>fIn.click();drop.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();fIn.click()}};
