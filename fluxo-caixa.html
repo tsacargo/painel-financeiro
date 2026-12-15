@@ -439,6 +439,33 @@ function parseSheetRows(rows){
   return days;
 }
 
+// Planilha do dia (lista simples): cabeçalho data | DOC | FORNECEDOR | VALOR | EMPRESA | OBS
+function parsePlanilhaDia(rows,STATUS,EMPRESAS){
+  const norm=v=>String(v??'').normalize('NFD').replace(/[̀-ͯ]/g,'').trim().toUpperCase();
+  let h=-1,ix={};
+  for(let i=0;i<Math.min(rows.length,15);i++){const r=(rows[i]||[]).map(norm);
+    if(r.includes('DOC')&&r.includes('FORNECEDOR')&&r.includes('VALOR')){h=i;r.forEach((c,j)=>{if(!(c in ix))ix[c]=j});break}}
+  if(h<0)return null;
+  const isN=v=>typeof v==='number'&&isFinite(v);
+  const toISO=v=>{if(isN(v)){const d=new Date(Math.round((v-25569)*864e5));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}
+    const m=String(v??'').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:null};
+  const num=v=>isN(v)?v:(typeof v==='string'&&/\d/.test(v)?parseNum(v):0);
+  const cD=ix['DATA']??ix['VENCIMENTO']??0,cDoc=ix['DOC'],cN=ix['FORNECEDOR'],cV=ix['VALOR'],cE=ix['EMPRESA'],cO=ix['OBS'];
+  const ST=(STATUS||[]).filter(Boolean),EM=EMPRESAS||[];
+  const dias={};let ult=null;
+  for(const r of rows.slice(h+1)){if(!r||r.every(c=>c===''||c==null))continue;
+    const valor=Math.round(num(r[cV])*100)/100;if(!valor)continue;
+    const d=toISO(r[cD])||ult;if(!d)continue;ult=d;
+    const doc=r[cDoc]==null?'':String(r[cDoc]).trim(),nome=String(r[cN]??'').trim();
+    let st='',emp='';for(const c of [cE,cO]){if(c==null)continue;const v=norm(r[c]);if(!v)continue;if(ST.includes(v))st=v;else if(EM.includes(v))emp=v}
+    const D=dias[d]=dias[d]||{erp:[],prev:[],man:[]};const nd=norm(doc);
+    if(nd==='PREVISAO')D.prev.push({nome,valor});
+    else if(nd==='SEM LANCAMENTO'||!nd)D.man.push({nome,valor,st,emp});
+    else D.erp.push({doc,nome,valor,st,emp});
+  }
+  return Object.keys(dias).length?dias:null;
+}
+
 
 {
 const SEED=JSON.parse(document.getElementById('seed').textContent);
@@ -858,9 +885,28 @@ async function readSheet(file){
   return days;
 }
 async function importar(files){
-  let n=0,nr=0,manteve=0,warn=[];
+  let n=0,nr=0,manteve=0,warn=[],partesPl=[];
   for(const f of files){
-    try{const days=/\.(xls|xlsx|xlsm|csv)$/i.test(f.name)?await readSheet(f):await readPdf(f);const orig=/\.pdf$/i.test(f.name)?'PDF':'Excel ERP';
+    try{
+      if(/\.(xls|xlsx|xlsm|csv)$/i.test(f.name)&&window.XLSX){ // planilha do dia (data | DOC | FORNECEDOR | VALOR | EMPRESA | OBS)
+        const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});let pl=null;
+        for(const sn of wb.SheetNames){pl=parsePlanilhaDia(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}),STATUS,EMPRESAS);if(pl)break}
+        if(pl){if(S.exemplo)S.exemplo=false;
+          for(const [d,D] of Object.entries(pl)){
+            const ex=S.days[d]||{data:d,anterior:0,receber:0,orcR:0,receberItens:null};
+            const itens=D.erp.map(it=>({doc:it.doc,nome:it.nome,valor:it.valor}));const tot=Math.round(sumv(itens)*100)/100;
+            if(!ex.pagarItens&&ex.pagar&&Math.abs(ex.pagar-tot)>0.05)warn.push(`${fmtD(d)}: títulos ERP da planilha (${brl(tot)}) diferem do resumo (${brl(ex.pagar)})`);
+            S.days[d]={...ex,data:d,pagar:tot,pagarItens:itens,orcP:D.prev.length?Math.round(sumv(D.prev)*100)/100:(ex.orcP||0),origem:'Planilha do dia'};
+            for(const it of D.erp){const k=stKey(d,it);if(it.st){S.status[k]=it.st;syncVenc(d,'e:'+k,{doc:it.doc,nome:fullName(it.nome),valor:it.valor},it.st)}if(it.emp)S.emp[k]=it.emp}
+            const ant=(S.manuais[d]||[]).filter(m=>m.imp!=='planilha');const nm=s=>String(s).trim().toUpperCase();
+            const novos=D.man.filter(m=>!ant.some(a=>nm(a.nome)===nm(m.nome)&&Math.abs(a.valor-m.valor)<0.01)).map(m=>({id:uid(),nome:m.nome,valor:m.valor,status:m.st,emp:m.emp,imp:'planilha'}));
+            S.manuais[d]=[...ant,...novos];if(!S.manuais[d].length)delete S.manuais[d];
+            partesPl.push(`${fmtD(d)}: ${itens.length} títulos ERP, ${novos.length} manuais${D.prev.length?', '+D.prev.length+' previsões no orçamento':''}`);
+          }
+          S.sel=Object.keys(pl).sort()[0];DIA_INI=false;continue;
+        }
+      }
+      const days=/\.(xls|xlsx|xlsm|csv)$/i.test(f.name)?await readSheet(f):await readPdf(f);const orig=/\.pdf$/i.test(f.name)?'PDF':'Excel ERP';
       if(!days.length){warn.push(f.name+': nenhum dia encontrado');continue}
       if(S.exemplo){S.exemplo=false}
       // resumo diário (RIT1ANW): só totais por dia, sem títulos
@@ -885,7 +931,7 @@ async function importar(files){
     }catch(e){warn.push(f.name+': '+e.message)}
   }
   save();render();
-  const partes=[];if(n)partes.push(`${n} dia(s) com títulos (184)`);if(nr)partes.push(`${nr} dia(s) de totais (resumo)`);if(manteve)partes.push(`${manteve} dia(s) do resumo mantidos pelo 184`);
+  const partes=[...partesPl];if(n)partes.push(`${n} dia(s) com títulos (184)`);if(nr)partes.push(`${nr} dia(s) de totais (resumo)`);if(manteve)partes.push(`${manteve} dia(s) do resumo mantidos pelo 184`);
   msg(partes.length?'Importado: '+partes.join(' · ')+'.'+(warn.length?' Atenção: '+warn.slice(0,6).join(' · ')+(warn.length>6?` (+${warn.length-6})`:''):' Totais conferidos.'):'Nada importado. '+warn.join(' · '),!partes.length||warn.length);
 }
 const fIn=$('#fIn'),drop=$('#drop');
