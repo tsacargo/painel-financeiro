@@ -154,7 +154,8 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
       <button class="btn pri" type="submit">Adicionar</button>
     </form>
     <h2>A pagar</h2>
-    <div class="scroll"><table id="tPag" class="stack"><thead><tr><th>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th>Status</th><th>Empresa</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="bulk" id="bulk" hidden><b id="bulkN"></b><select id="bulkEmp" aria-label="Empresa para os selecionados"></select><button class="btn pri sm" type="button" id="bulkEmpOk">Aplicar empresa</button><select id="bulkSt" aria-label="Status para os selecionados"></select><button class="btn sm" type="button" id="bulkStOk">Aplicar status</button><button class="btn sm" type="button" id="bulkClr">Limpar seleção</button></div>
+    <div class="scroll"><table id="tPag" class="stack"><thead><tr><th><label class="ck"><input type="checkbox" id="ckAll" aria-label="Selecionar todos"></label>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th>Status</th><th>Empresa</th><th></th></tr></thead><tbody></tbody></table></div>
     <details id="exDet"><summary id="exSum">Excluídos do dia</summary>
       <div class="scroll" style="margin-top:8px"><table id="tExc" class="stack"><thead><tr><th>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th></th></tr></thead><tbody></tbody></table></div>
     </details>
@@ -304,6 +305,7 @@ tr.hist td{color:var(--mute)}
 .empchip{background:var(--ec)!important;border-left:4px solid var(--eb)!important}
 select.emp{font-weight:600}
 .recbox.provbox{border-left-color:#f59e0b}tr.provok td{opacity:.55}tr.provok td:last-child{opacity:1}.btn.sm{padding:4px 10px;font-size:13px}
+.bulk{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;margin:6px 0 10px;background:var(--panel);border:1px solid var(--line);border-left:4px solid #0147ff;border-radius:12px;box-shadow:var(--sh)}.bulk select{min-width:150px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;background:var(--panel);font-size:14px}#tPag td:first-child{white-space:nowrap}.bulk b{margin-right:6px}label.ck{display:inline-flex;align-items:center;margin-right:10px;vertical-align:middle;cursor:pointer}label.ck input{width:18px;height:18px;cursor:pointer;accent-color:#0147ff}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -547,6 +549,7 @@ function normaliza(){
 if(!S||!S.days)S=blank();
 if(!S.antOv)S.antOv={};
 if(!S.provOk)S.provOk={};
+if(!S.emp)S.emp={};if(!S.status)S.status={};if(!S.excl)S.excl={};try{marcarDup()}catch(e){}
 if(!Array.isArray(S.vencidos))S.vencidos=[];
 if(!S.excl)S.excl={};
 if(!S.realiz)S.realiz={};
@@ -574,7 +577,11 @@ function fullName(n){
   const u=n.toUpperCase();const c=[...new Set(NOMESf().filter(x=>x.toUpperCase().startsWith(u)))];
   return nomeCache[n]=(c.length===1?c[0]:n);
 }
-const stKey=(d,it)=>d+'|'+it.doc+'|'+it.valor;
+const stKey=(d,it)=>d+'|'+it.doc+'|'+it.valor+(it.k2?'|'+it.nome:'');
+// títulos com o mesmo documento e valor no mesmo dia (ex.: ANI151226 de 50,00 para pessoas diferentes) ganham chave própria pelo nome
+function marcarDup(){for(const [d,x] of Object.entries(S.days||{})){const its=x.pagarItens;if(!its)continue;const c={};its.forEach(it=>{const b=it.doc+'|'+it.valor;c[b]=(c[b]||0)+1});
+  for(const it of its){const b=d+'|'+it.doc+'|'+it.valor;if(c[it.doc+'|'+it.valor]>1){if(!it.k2){it.k2=true;const k=b+'|'+it.nome;for(const m of [S.status,S.emp,S.excl])if(m&&b in m&&!(k in m))m[k]=m[b]}}else delete it.k2}
+  for(const it of its)if(it.k2){const b=d+'|'+it.doc+'|'+it.valor;for(const m of [S.status,S.emp,S.excl])if(m)delete m[b]}}}
 const provKey=(d,p)=>d+'|'+p.nome+'|'+p.valor;
 // orçamento a pagar do dia, sem as previsões que já foram lançadas no ERP
 function orcPdia(s){const x=S.days[s]||{};const des=(x.orcItens||[]).filter(p=>S.provOk&&S.provOk[provKey(s,p)]).reduce((t,p)=>t+p.valor,0);return Math.round(((x.orcP||0)-des)*100)/100}
@@ -775,7 +782,10 @@ function syncVenc(d,ref,row,st){
 const empOpts=v=>['',...EMPRESAS].map(e=>`<option value="${e}" ${e===v?'selected':''}>${e||'—'}</option>`).join('');
 const empSel=r=>`<select class="emp" aria-label="Empresa">${empOpts(r.emp)}</select>`;
 const eCls=r=>r.emp?' e-'+r.emp:'';
-const vRow=r=>`<tr data-vid="${esc(r.vid)}" class="${eCls(r)}"><td>${esc(r.doc)}</td><td>${esc(r.nome)}<span class="dup">Vencido em ${fmtD(r.orig)}, programado para este dia</span></td><td class="num">${brl(r.valor)}</td><td><span class="tag venc">VENCIDO</span></td><td>${empSel(r)}</td><td><button class="x" data-a="desprog">Tirar do dia</button></td></tr>`;
+const refOf=r=>r.tipo==='venc'?'v:'+r.vid:r.tipo==='man'?'m:'+r.id:'k:'+r.key;
+let MARC=new Set(),MARC_DIA=null;
+const ck=r=>`<label class="ck"><input type="checkbox" class="selr" data-ref="${esc(refOf(r))}" ${MARC.has(refOf(r))?'checked':''} aria-label="Selecionar"></label>`;
+const vRow=r=>`<tr data-vid="${esc(r.vid)}" class="${eCls(r)}"><td>${ck(r)}${esc(r.doc)}</td><td>${esc(r.nome)}<span class="dup">Vencido em ${fmtD(r.orig)}, programado para este dia</span></td><td class="num">${brl(r.valor)}</td><td><span class="tag venc">VENCIDO</span></td><td>${empSel(r)}</td><td><button class="x" data-a="desprog">Tirar do dia</button></td></tr>`;
 function renderDia(){
   const ds=sorted();if(DIA_INI||!ds.includes(S.sel)){const h=hojeISO();S.sel=ds.find(d=>d>=h&&isUtil(d))||ds.find(d=>d>=h)||ds[ds.length-1];DIA_INI=false}
   $('#selDia').innerHTML=ds.map(d=>`<option value="${d}" ${d===S.sel?'selected':''}>${DOW[dt(d).getDay()]} ${fmtD(d)}${gd(d).pagarItens?'':' (só totais)'}</option>`).join('');
@@ -787,12 +797,15 @@ function renderDia(){
   $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')
     +(FILTRO?`<span class="fnote">Mostrando só ${FILTRO.t==='emp'?'a empresa':'o status'} <b>${esc(FILTRO.v)}</b> · clique em “Total a pagar” para ver tudo</span>`:'');
   if(FILTRO)rows=rows.filter(r=>FILTRO.t==='emp'?r.emp===FILTRO.v:(r.st||'Sem status')===FILTRO.v);
-  $('#tPag tbody').innerHTML=x.pagarItens?rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-k="${esc(r.key||'')}" data-id="${esc(r.id||'')}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${r.tipo==='man'?'<span class="tag man">SEM LANÇAMENTO</span>':esc(r.doc)}</td><td>${esc(r.nome)}${fimS(r)}${r.dup?`<span class="dup">Mesmo valor já está no ERP: doc ${esc(r.dup.doc)} – ${esc(fullName(r.dup.nome))}. Remova o manual se for o mesmo.</span>`:''}</td><td class="num">${brl(r.valor)}</td><td><select aria-label="Status">${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td>${r.tipo==='man'?'<button class="x">Remover</button>':'<button class="x" data-a="excl">Excluir</button>'}</td></tr>`).join('')
-    :`<tr><td colspan="6">Este dia veio só com totais da planilha (A pagar R$ ${brl(x.pagar)}). Importe o relatório do ERP para ver os títulos.</td></tr>`+rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-id="${esc(r.id)}" class="${r.st===NP?'np':''}${eCls(r)}"><td><span class="tag man">SEM LANÇAMENTO</span></td><td>${esc(r.nome)}</td><td class="num">${brl(r.valor)}</td><td><select>${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td><button class="x">Remover</button></td></tr>`).join('');
+  if(MARC_DIA!==d){MARC=new Set();MARC_DIA=d}
+  {const vis=new Set(rows.map(refOf));for(const k of [...MARC])if(!vis.has(k))MARC.delete(k)}
+  VIS_ROWS=rows;
+  $('#tPag tbody').innerHTML=x.pagarItens?rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-k="${esc(r.key||'')}" data-id="${esc(r.id||'')}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${ck(r)}${r.tipo==='man'?'<span class="tag man">SEM LANÇAMENTO</span>':esc(r.doc)}</td><td>${esc(r.nome)}${fimS(r)}${r.dup?`<span class="dup">Mesmo valor já está no ERP: doc ${esc(r.dup.doc)} – ${esc(fullName(r.dup.nome))}. Remova o manual se for o mesmo.</span>`:''}</td><td class="num">${brl(r.valor)}</td><td><select aria-label="Status">${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td>${r.tipo==='man'?'<button class="x">Remover</button>':'<button class="x" data-a="excl">Excluir</button>'}</td></tr>`).join('')
+    :`<tr><td colspan="6">Este dia veio só com totais da planilha (A pagar R$ ${brl(x.pagar)}). Importe o relatório do ERP para ver os títulos.</td></tr>`+rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-id="${esc(r.id)}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${ck(r)}<span class="tag man">SEM LANÇAMENTO</span></td><td>${esc(r.nome)}</td><td class="num">${brl(r.valor)}</td><td><select>${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td><button class="x">Remover</button></td></tr>`).join('');
   const rl=S.realiz[d]||[];const tot=sumv(rl);
   if(d in (S.recOv||{})){$('#recInfo').textContent=`Valor digitado no Consolidado: R$ ${brl(S.recOv[d])} — é este que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}). Apague o campo no Consolidado para voltar a usar os lançamentos abaixo.`}else
   $('#recInfo').textContent=rl.length?`Total que caiu: R$ ${brl(tot)} — é este valor que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}; diferença R$ ${brl(r2(tot-x.receber))}).`:`Nada lançado ainda: o saldo do dia está usando a previsão do ERP (R$ ${brl(x.receber)}). Lance o que caiu em cada conta.`;
-  renderProv(d);
+  renderProv(d);atualizaBulk();
   $('#tRl tbody').innerHTML=rl.map(r=>`<tr data-r="${esc(r.id)}"><td>${esc(r.conta||'—')}</td><td class="num">${brl(r.valor)}</td><td style="width:1%"><button class="x">Remover</button></td></tr>`).join('');
   const ex=(x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]);
   $('#exDet').hidden=!ex.length;$('#exSum').textContent=`Excluídos do dia — ${ex.length} documento(s) · R$ ${brl(sumv(ex))}`;
@@ -835,6 +848,24 @@ $('#tPag').addEventListener('click',e=>{const b=e.target.closest('.x');if(!b)ret
   if(b.dataset.a==='excl'){const k=tr.dataset.k;S.excl[k]=true;S.vencidos=S.vencidos.filter(v=>v.ref!=='e:'+k);save();render();msg('Documento excluído do dia. Dá para restaurar em “Excluídos do dia”.');return}
   const id=tr.dataset.id;S.vencidos=S.vencidos.filter(v=>v.ref!=='m:'+id);for(const sd of [...new Set([...srcsOf(S.sel),S.sel])])if(S.manuais[sd])S.manuais[sd]=S.manuais[sd].filter(m=>m.id!==id);save();render()});
 $('#mSt').innerHTML=stOpts('');
+let VIS_ROWS=[];
+$('#bulkEmp').innerHTML='<option value="">Empresa…</option>'+EMPRESAS.map(e=>`<option value="${e}">${e}</option>`).join('')+'<option value="-">(tirar empresa)</option>';
+$('#bulkSt').innerHTML='<option value="">Status…</option>'+STATUS.filter(Boolean).map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')+'<option value="-">(sem status)</option>';
+function atualizaBulk(){const sel=VIS_ROWS.filter(r=>MARC.has(refOf(r)));$('#bulk').hidden=!sel.length;$('#bulkN').textContent=`${sel.length} selecionado(s) · R$ ${brl(sumv(sel))}`;
+  const all=$('#ckAll');all.checked=!!VIS_ROWS.length&&sel.length===VIS_ROWS.length;all.indeterminate=!!sel.length&&sel.length<VIS_ROWS.length}
+function setEmpRef(ref,v){const d=S.sel,[t,...rest]=ref.split(':'),id=rest.join(':');
+  if(t==='v'){const x=S.vencidos.find(x=>x.id===id);if(x)x.emp=v}
+  else if(t==='m'){for(const sd of [...new Set([...srcsOf(d),d])]){const m=(S.manuais[sd]||[]).find(m=>m.id===id);if(m)m.emp=v}}
+  else{if(v)S.emp[id]=v;else delete S.emp[id]}}
+function setStRef(ref,v){const d=S.sel,[t,...rest]=ref.split(':'),id=rest.join(':');
+  if(t==='v')return;
+  if(t==='m'){for(const sd of [...new Set([...srcsOf(d),d])]){const m=(S.manuais[sd]||[]).find(m=>m.id===id);if(m){m.status=v;syncVenc(sd,'m:'+m.id,{doc:'SEM LANÇAMENTO',nome:m.nome,valor:m.valor},v)}}}
+  else{S.status[id]=v;const sd=id.split('|')[0];const it=((S.days[sd]||{}).pagarItens||[]).find(it=>stKey(sd,it)===id);if(it)syncVenc(sd,'e:'+id,{doc:it.doc,nome:fullName(it.nome),valor:it.valor},v)}}
+$('#tPag').addEventListener('change',e=>{const c=e.target;if(c.id==='ckAll'){if(c.checked)VIS_ROWS.forEach(r=>MARC.add(refOf(r)));else MARC.clear();renderDia();return}
+  if(c.classList.contains('selr')){if(c.checked)MARC.add(c.dataset.ref);else MARC.delete(c.dataset.ref);atualizaBulk()}});
+$('#bulkEmpOk').onclick=()=>{const v=$('#bulkEmp').value;if(!v){msg('Escolha a empresa.',1);return}const n=MARC.size;for(const r of MARC)setEmpRef(r,v==='-'?'':v);MARC.clear();save();render();msg(`Empresa aplicada em ${n} título(s).`)};
+$('#bulkStOk').onclick=()=>{const v=$('#bulkSt').value;if(!v){msg('Escolha o status.',1);return}const n=MARC.size;for(const r of MARC)setStRef(r,v==='-'?'':v);MARC.clear();save();render();msg(`Status aplicado em ${n} título(s).`+(v===NP?' Enviados para a aba Vencidos.':''))};
+$('#bulkClr').onclick=()=>{MARC.clear();renderDia()};
 $('#fMan').addEventListener('submit',e=>{e.preventDefault();const v=pnum($('#mVal').value);if(!v||!S.sel)return;
   (S.manuais[S.sel]=S.manuais[S.sel]||[]).push({id:uid(),nome:$('#mNome').value.trim(),valor:v,status:$('#mSt').value});
   $('#mNome').value='';$('#mVal').value='';save();render();$('#mNome').focus()});
@@ -954,7 +985,7 @@ async function importar(files){
       S.sel=days[0].data;
     }catch(e){warn.push(f.name+': '+e.message)}
   }
-  save();render();
+  marcarDup();save();render();
   const partes=[...partesPl];if(n)partes.push(`${n} dia(s) com títulos (184)`);if(nr)partes.push(`${nr} dia(s) de totais (resumo)`);if(manteve)partes.push(`${manteve} dia(s) do resumo mantidos pelo 184`);
   msg(partes.length?'Importado: '+partes.join(' · ')+'.'+(warn.length?' Atenção: '+warn.slice(0,6).join(' · ')+(warn.length>6?` (+${warn.length-6})`:''):' Totais conferidos.'):'Nada importado. '+warn.join(' · '),!partes.length||warn.length);
 }
