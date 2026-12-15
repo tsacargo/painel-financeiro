@@ -478,7 +478,7 @@ async function recarregar(aviso){
   const {data,error}=await sb.from('fluxo_estado').select('dados,versao,updated_by,updated_at').eq('id','principal').maybeSingle();
   if(error)throw error;
   if(!data)return false;
-  S=data.dados;versao=data.versao;normaliza();render();
+  const manter=S&&S.sel;S=data.dados;if(manter)S.sel=manter;versao=data.versao;normaliza();render();
   nStatus('Sincronizado · '+(data.updated_by||'')+' '+new Date(data.updated_at).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'}),'ok');
   if(aviso)msg(aviso,1);return true;
 }
@@ -499,6 +499,7 @@ async function saudar(email){
   const el=document.getElementById('ola');el.textContent=`${per}, ${N}! ${frases[s%frases.length].charAt(0).toUpperCase()+frases[s%frases.length].slice(1)}.`;el.hidden=false;
 }
 let S;
+var DIA_INI=true; // ao abrir a página, o Movimento do dia começa no dia de hoje (dia que está sendo pago)
 function sorted0(){return Object.keys(S.days).sort()[0]}
 function blank(){
   const days={};
@@ -738,7 +739,7 @@ const empSel=r=>`<select class="emp" aria-label="Empresa">${empOpts(r.emp)}</sel
 const eCls=r=>r.emp?' e-'+r.emp:'';
 const vRow=r=>`<tr data-vid="${esc(r.vid)}" class="${eCls(r)}"><td>${esc(r.doc)}</td><td>${esc(r.nome)}<span class="dup">Vencido em ${fmtD(r.orig)}, programado para este dia</span></td><td class="num">${brl(r.valor)}</td><td><span class="tag venc">VENCIDO</span></td><td>${empSel(r)}</td><td><button class="x" data-a="desprog">Tirar do dia</button></td></tr>`;
 function renderDia(){
-  const ds=sorted();if(!ds.includes(S.sel))S.sel=ds[0];
+  const ds=sorted();if(DIA_INI||!ds.includes(S.sel)){const h=hojeISO();S.sel=ds.find(d=>d>=h&&isUtil(d))||ds.find(d=>d>=h)||ds[ds.length-1];DIA_INI=false}
   $('#selDia').innerHTML=ds.map(d=>`<option value="${d}" ${d===S.sel?'selected':''}>${DOW[dt(d).getDay()]} ${fmtD(d)}${gd(d).pagarItens?'':' (só totais)'}</option>`).join('');
   const d=S.sel;if(!d)return;const x=gd(d);
   let rows=dayRows(d);
