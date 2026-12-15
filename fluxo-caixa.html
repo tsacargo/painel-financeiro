@@ -306,6 +306,7 @@ tr.hist td{color:var(--mute)}
 select.emp{font-weight:600}
 .recbox.provbox{border-left-color:#f59e0b}tr.provok td{opacity:.55}tr.provok td:last-child{opacity:1}.btn.sm{padding:4px 10px;font-size:13px}
 .bulk{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;margin:6px 0 10px;background:var(--panel);border:1px solid var(--line);border-left:4px solid #0147ff;border-radius:12px;box-shadow:var(--sh)}.bulk select{min-width:150px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;background:var(--panel);font-size:14px}#tPag td:first-child{white-space:nowrap}.bulk b{margin-right:6px}label.ck{display:inline-flex;align-items:center;margin-right:10px;vertical-align:middle;cursor:pointer}label.ck input{width:18px;height:18px;cursor:pointer;accent-color:#0147ff}
+.fchip.semchip{border-left:4px dashed #f59e0b}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -794,8 +795,8 @@ function renderDia(){
   const fimS=r=>r.src&&r.src!==d?`<span class="tag" style="margin-left:6px">vence ${DOW[dt(r.src).getDay()].slice(0,3).toLowerCase()} ${fmtD(r.src).slice(0,5)}</span>`:'';
   const bySt={};rows.forEach(r=>{const k=r.st||'Sem status';bySt[k]=r2((bySt[k]||0)+r.valor)});
   const fAt=(t,v)=>FILTRO&&FILTRO.t===t&&FILTRO.v===v?' on':'';
-  $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')
-    +(FILTRO?`<span class="fnote">Mostrando só ${FILTRO.t==='emp'?'a empresa':'o status'} <b>${esc(FILTRO.v)}</b> · clique em “Total a pagar” para ver tudo</span>`:'');
+  $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')+(()=>{const se=rows.filter(r=>!r.emp&&r.st!==NP);return se.length?`<button type="button" class="fchip semchip${fAt('emp','')}" data-ft="emp" data-fv="">Sem empresa: ${se.length} · R$ ${brl(sumv(se))}</button>`:''})()
+    +(FILTRO?`<span class="fnote">Mostrando só ${FILTRO.t==='emp'?(FILTRO.v?'a empresa':'os títulos'):'o status'} <b>${FILTRO.t==='emp'&&!FILTRO.v?'sem empresa':esc(FILTRO.v)}</b> · clique em “Total a pagar” para ver tudo</span>`:'');
   if(FILTRO)rows=rows.filter(r=>FILTRO.t==='emp'?r.emp===FILTRO.v:(r.st||'Sem status')===FILTRO.v);
   if(MARC_DIA!==d){MARC=new Set();MARC_DIA=d}
   {const vis=new Set(rows.map(refOf));for(const k of [...MARC])if(!vis.has(k))MARC.delete(k)}
