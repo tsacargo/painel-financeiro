@@ -382,6 +382,28 @@ const MOV4P = (() => {
 
   const P = {};
 
+  // Itaú Empresas – extrato novo (colunas Lançamentos / Razão Social / CNPJ/CPF / Valor / Saldo, datas completas)
+  P.itau2 = t => {
+    const L = t.split('\n').map(clean), per = periodo(t), r = base('Itaú', t, per);
+    // empresa só pelo cabeçalho (as linhas de baixo trazem nomes de outras empresas do grupo)
+    const cab = L.find(l => /Ag[eê]ncia\s*\d{3,4}\s*Conta/i.test(l)) || ''; r.empresa = empresaDe(cab) || r.empresa;
+    const cm = t.match(/Ag[eê]ncia\s*\d{3,4}\s*Conta\s*([\d.]{4,}-\d)/i); if (cm) r.conta = cm[1].replace(/\./g, '');
+    const re = new RegExp(`^(\\d{2})\\/(\\d{2})\\/(\\d{4})\\s+(.+?)\\s+(${NUM})(?:\\s+(${NUM}))?\\s*$`);
+    let ultimo = null;
+    for (const l of L) {
+      const m = l.match(re); if (!m) continue;
+      const data = ymd(m[3], m[2], m[1]), h = m[4].replace(/\s+/g, ' ').trim(), v = val(m[5]);
+      if (/^SALDO ANTERIOR/i.test(h)) { r.saldoAnterior = v; r.dataAnterior = data; continue; }
+      if (/^SALDO TOTAL DISPON/i.test(h)) { r.saldosDia[data] = v; continue; }
+      if (/^SALDO EM CONTA CORRENTE/i.test(h)) { if (r.saldosDia[data] == null) r.saldosDia[data] = v; continue; }
+      if (/^SALDO\b/i.test(h)) continue;
+      // aplicação/resgate automático: o saldo do extrato já inclui a aplicação, então o vaivém não é movimento
+      if (/^(RES\s*APLIC\s*AUT|APLIC\s*AUT)/i.test(h)) continue;
+      r.lancamentos.push({ data, historico: h, valor: v }); ultimo = data;
+    }
+    return r;
+  };
+
   P.itau = t => {
     const L = t.split('\n').map(clean), per = periodo(t), r = base('Itaú', t, per);
     const cm = t.match(/conta\s*corrente[\s\S]{0,120}?\b0?\d{3,4}\s+([\d\/]{4,6}-\d)/i); if (cm) r.conta = cm[1].replace(/\//g, '7');
@@ -542,6 +564,7 @@ const MOV4P = (() => {
 
   function detectar(t) {
     if (/francesinha|carteira de cobran[cç]a|consulta detalhada|Lista T[ií]tulos|Cobran[cç]a Banc[aá]ria|relat[oó]rio de (cobran|liquida)/i.test(t)) return 'francesinha';
+    if (/Lan[cç]amentos do per[ií]odo/i.test(t) && /Raz[aã]o Social/i.test(t) && /CNPJ\/CPF/i.test(t) && /Ag[eê]ncia\s*\d{3,4}\s*Conta/i.test(t)) return 'itau2';
     if (/Banco do Brasil|autoatendimento\.bb\.com|BB Rende/i.test(t)) return 'bb';
     if (/Banco Inter\b|Inter&Co|bancointer/i.test(t)) return 'inter';
     if (/Daycoval|Dayconnect/i.test(t)) return 'daycoval';
@@ -1031,7 +1054,31 @@ async function ocrWorkerGet(progress) {
 }
 // monta as linhas do texto do PDF: junta pedaços cuja altura (y) é quase a mesma, mesmo que uma coluna
 // da tabela esteja um pouco acima ou abaixo das outras (ex.: Transpocred, Daycoval)
-function linhasPdf(items) {
+// Itaú Empresas (extrato novo): nomes quebram em 2-3 linhas centradas na linha da data.
+// O PDF já traz cada linha da tabela inteira e em ordem, então montamos cada lançamento a partir da data.
+function linhasItauNovo(items) {
+  const its = items.filter(i => i.str && i.str.trim()).map(i => ({ x: i.transform[4], y: i.transform[5], s: i.str.trim() }));
+  const out = []; let cur = null, prevY = null;
+  for (const it of its) {
+    if (/^\d{2}\/\d{2}\/\d{4}$/.test(it.s)) {
+      // pedaços da mesma linha da tabela que vieram antes da data (nome quebrado acima dela)
+      const antes = [];
+      while (out.length && out[out.length - 1].solto && out[out.length - 1].y != null && out[out.length - 1].y - it.y > 0 && out[out.length - 1].y - it.y <= 22) antes.unshift(...out.pop().p);
+      cur = { y: it.y, p: [it.s, ...antes] }; out.push(cur); prevY = it.y; continue;
+    }
+    if (cur && Math.abs(it.y - cur.y) <= 22) { cur.p.push(it.s); continue; }
+    cur = null;
+    if (prevY != null && Math.abs(it.y - prevY) <= 2.5 && out.length && out[out.length - 1].solto) out[out.length - 1].p.push(it.s);
+    else out.push({ solto: true, y: it.y, p: [it.s] });
+    prevY = it.y;
+  }
+  return out.map(o => o.p.join(' ').replace(/\s+/g, ' ').trim()).join('\n');
+}
+// st: estado do arquivo (o formato é reconhecido na 1ª página e vale para as seguintes)
+function linhasPdf(items, st = {}) {
+  const strs = items.map(i => i.str || '').join(' ');
+  if (st.itauNovo == null && /Raz[aã]o Social/.test(strs) && /CNPJ\/CPF/.test(strs)) st.itauNovo = /Ag[eê]ncia\s*\d{3,4}\s*Conta/.test(strs) && /Lan[cç]amentos do per[ií]odo/.test(strs);
+  if (st.itauNovo) return linhasItauNovo(items);
   const its = items.filter(i => i.str && i.str.trim()).map(i => ({ x: i.transform[4], y: i.transform[5], h: Math.abs(i.height || i.transform[3] || 8), s: i.str }))
     .sort((a, b) => b.y - a.y);
   const linhas = [];
@@ -1043,10 +1090,10 @@ function linhasPdf(items) {
 }
 async function pdfTexto(file, progress) {
   const doc = await pdfjsLib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  let text = '';
+  let text = ''; const st = {};
   for (let p = 1; p <= doc.numPages; p++) {
     const pg = await doc.getPage(p); const tc = await pg.getTextContent();
-    text += linhasPdf(tc.items) + '\n';
+    text += linhasPdf(tc.items, st) + '\n';
   }
   if (text.replace(/\s/g, '').length > 150) return { text, ocr: false };
   // PDF sem texto (ex.: "Microsoft Print to PDF"): reconhece a imagem de cada página
