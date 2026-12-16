@@ -439,6 +439,7 @@ function parseSheetRows(rows){
       cur={data,anterior:r[1],receber:r[2],orcR:num(r[3]),pagar:r[4],orcP:num(r[5]),saldo:num(r[6]),receberItens:[],pagarItens:[],orcItens:[]};days.push(cur);continue;
     }
     if(!cur)continue;
+    if(/^\s*total/i.test(String(r[0]??''))||/\.rpt\b|^\s*p[aá]gina\s/i.test(String(r[0]??'')+' '+String(r[1]??'')))continue; // linha de total geral / rodapé do relatório
     const doc=r[0]==null?'':(isN(r[0])?String(r[0]):String(r[0]).trim());
     const nome=String(r[1]??'').trim();
     const rec=num(r[2]),pag=num(r[3]);
@@ -550,6 +551,10 @@ function normaliza(){
 if(!S||!S.days)S=blank();
 if(!S.antOv)S.antOv={};
 if(!S.provOk)S.provOk={};
+// limpeza: dia importado só com totais (sem títulos) fica como resumo; remove linha "Total Geral" lida como título
+for(const x of Object.values(S.days||{})){if(!x)continue;
+  for(const f of ['pagarItens','receberItens'])if(Array.isArray(x[f]))x[f]=x[f].filter(it=>!/^\s*total/i.test(String(it.doc||'')));
+  if(Array.isArray(x.pagarItens)&&!x.pagarItens.length&&(!x.receberItens||!x.receberItens.length)){x.pagarItens=null;x.receberItens=null;if(x.origem==='Excel ERP')x.origem='Resumo (só totais)'}}
 if(!S.emp)S.emp={};if(!S.status)S.status={};if(!S.excl)S.excl={};try{marcarDup()}catch(e){}
 if(!Array.isArray(S.vencidos))S.vencidos=[];
 if(!S.excl)S.excl={};
@@ -974,7 +979,7 @@ async function importar(files){
             manteve++;
             const dif=(a,b,t)=>{if(Math.abs(a-b)>0.05)warn.push(`${fmtD(d.data)}: ${t} no resumo (${brl(b)}) difere do 184 (${brl(a)})`)};
             dif(ex.pagar,d.pagar,'a pagar');dif(ex.receber,d.receber,'a receber');continue}
-          S.days[d.data]={data:d.data,anterior:0,receber:d.receber,orcR:d.orcR,pagar:d.pagar,orcP:d.orcP,receberItens:null,pagarItens:null,origem:'Resumo RIT1ANW'};nr++;
+          S.days[d.data]={data:d.data,anterior:0,receber:d.receber,orcR:d.orcR,pagar:d.pagar,orcP:d.orcP,receberItens:null,pagarItens:null,origem:'Resumo (só totais)'};nr++;
         }
         continue;
       }
