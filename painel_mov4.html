@@ -1009,10 +1009,14 @@ const ro = new ResizeObserver(draw); ro.observe($('hSvg'));
 const IMP = []; // um item por conta lida
 async function impInfo() {
   const d = $('iDate').value; if (!d) return;
-  const [ab, fech] = await Promise.all([aberturas(d), q(sb.from('mov4_saldos').select('conta_id').eq('data', d))]);
+  const [ab, fech, grav] = await Promise.all([aberturas(d), q(sb.from('mov4_saldos').select('conta_id').eq('data', d)),
+    q(sb.from('mov4_lancamentos').select('id,conta_id,historico,valor,categoria,origem_cat').eq('data', d).limit(5000))]);
   const done = new Set(fech.map(f => f.conta_id));
+  // lançamentos já gravados neste dia: servem de "outra ponta" para as transferências dos extratos que estão sendo lidos agora
+  IMP.grav = grav; IMP.done = done; IMP.gravDia = d;
   $('iInfo').innerHTML = done.size ? `<span class="pill ${done.size === S.contas.length ? 'ok' : 'warn'}">${done.size} de ${S.contas.length} contas já fechadas</span>` : 'Nenhuma conta fechada neste dia ainda.';
   IMP.ab = ab;
+  if (IMP.some(i => !i.saved)) pairTransfers();
 }
 $('iDate').onchange = () => {
   if (IMP.some(i => !i.saved)) { IMP.forEach(i => i.el?.remove()); IMP.length = 0; IGN.length = 0; drawIgn(); drawSum(); $('iTransf').innerHTML = ''; toast('A data mudou: arraste os PDFs de novo para ler o novo dia.', 'warn'); }
@@ -1112,7 +1116,7 @@ async function pdfTexto(file, progress) {
 
 async function handleFiles(files) {
   const d = $('iDate').value; if (!d) { toast('Escolha primeiro a data do movimento (passo 1).', 'warn'); $('iDate').focus(); return; }
-  if (!IMP.ab) await impInfo();
+  await impInfo();
   const pdfs = files.filter(f => /pdf$/i.test(f.name) || f.type === 'application/pdf');
   if (!pdfs.length) { toast('Nenhum PDF nos arquivos escolhidos.', 'warn'); return; }
   $('st2').classList.add('done'); $('iProg').classList.remove('hide');
@@ -1229,18 +1233,41 @@ function addImp(file, r, d, acc, ocr, text) {
 }
 const TR = 'Transferência';
 const EMP_HINT = h => /ALLEANZA/i.test(h) ? 'Alleanza' : /SORELLE/i.test(h) ? 'Sorelle' : /TRANSP|SCREMIM|CARGO|TS E A|SATSEA|TSEA/i.test(h) ? 'Cargo' : /LOG|04467231|0446723/i.test(h) ? 'Log' : null;
+// contas já gravadas no dia (fora as que estão sendo lidas/editadas agora), como itens "fantasma" só para casar transferências
+let GH = [];
+function gravadosComoItens() {
+  const abertas = new Set(IMP.filter(i => !i.saved && i.contaId).map(i => i.contaId));
+  const d = $('iDate').value; if (!IMP.grav || IMP.gravDia !== d) return [];
+  const por = new Map();
+  for (const g of IMP.grav) {
+    if (abertas.has(g.conta_id)) continue;
+    if (!por.has(g.conta_id)) por.set(g.conta_id, { ghost: true, contaId: g.conta_id, lanc: [] });
+    por.get(g.conta_id).lanc.push({ id: g.id, h: g.historico, v: Number(g.valor), cat: g.categoria, src: g.origem_cat === 'manual' ? 'manual' : 'gravado' });
+  }
+  return [...por.values()];
+}
 function pairTransfers() {
   const all = IMP.filter(i => !i.saved && i.contaId).flatMap(i => i.lanc.map(l => ({ i, l })));
-  for (const x of all) if (!x.l.parManual && x.l.src !== 'divisão') delete x.l.par;
+  for (const x of all) if (!x.l.parManual && x.l.src !== 'divisão') { delete x.l.par; delete x.l.parG; }
   const used = new Set();
+  // transferências já gravadas que ainda não têm a outra ponta gravada ficam disponíveis para casar com os extratos novos
+  GH = gravadosComoItens();
+  const ghTr = GH.flatMap(i => i.lanc.filter(l => l.cat === TR).map(l => ({ i, l })));
+  const ghUsed = new Set();
+  for (const a of ghTr) { if (ghUsed.has(a.l) || a.l.v >= 0) continue;
+    const b = ghTr.find(b => !ghUsed.has(b.l) && b.l.v > 0 && b.i.contaId !== a.i.contaId && Math.abs(b.l.v + a.l.v) < 0.005);
+    if (b) { ghUsed.add(a.l); ghUsed.add(b.l); } }
+  const ghLivres = ghTr.filter(x => !ghUsed.has(x.l));
+  const cands = all.concat(ghLivres);
   // 1ª passada: os dois lados já são transferência; 2ª: um lado é transferência e o outro só caiu na categoria genérica.
   // Entre pares possíveis, escolhe primeiro os mais coerentes (histórico aponta para a empresa da outra conta).
   const generica = l => l.src !== 'manual' && (l.src === 'padrão' || l.cat === 'Depósitos' || l.cat === 'Fornecedores');
   const fit = (x, y) => (EMP_HINT(x.l.h) === contaById(y.i.contaId)?.empresa ? 1 : 0) + (EMP_HINT(y.l.h) === contaById(x.i.contaId)?.empresa ? 1 : 0);
   for (const relax of [false, true]) {
     const pares = [];
-    for (const a of all) for (const b of all) {
+    for (const a of cands) for (const b of cands) {
       if (a === b || a.l.v >= 0 || b.l.v <= 0 || a.i.contaId === b.i.contaId || Math.abs(b.l.v + a.l.v) >= 0.005) continue;
+      if (a.i.ghost && b.i.ghost) continue;
       const ok = relax ? ((a.l.cat === TR && generica(b.l)) || (b.l.cat === TR && generica(a.l))) : (a.l.cat === TR && b.l.cat === TR);
       if (ok) pares.push([fit(a, b), a, b]);
     }
@@ -1248,7 +1275,8 @@ function pairTransfers() {
     for (const [, a, b] of pares) {
       if (used.has(a.l) || used.has(b.l) || a.l.par || b.l.par) continue;
       used.add(a.l); used.add(b.l); a.l.par = b.l.par = true;
-      for (const x of [a, b]) if (x.l.cat !== TR) { x.l.cat = TR; x.l.src = 'par'; }
+      if (a.i.ghost) b.l.parG = contaById(a.i.contaId)?.nome; if (b.i.ghost) a.l.parG = contaById(b.i.contaId)?.nome;
+      for (const x of [a, b]) if (!x.i.ghost && x.l.cat !== TR) { x.l.cat = TR; x.l.src = 'par'; }
     }
   }
   for (const it of IMP) if (!it.saved) drawImp(it);
@@ -1261,7 +1289,7 @@ function drawTransf() {
   const box = $('iTransf');
   if (!sem.length) { box.innerHTML = ''; return; }
   // só pagamentos/recebimentos genéricos em lote podem esconder transferências (salários, tarifas, juros não)
-  const lotes = all.filter(x => x.l.src !== 'manual' && (x.l.v < 0 ? x.l.cat === 'Fornecedores' : x.l.cat === 'Depósitos'));
+  const lotes = all.concat(GH.flatMap(i => i.lanc.map(l => ({ i, l })))).filter(x => x.l.src !== 'manual' && (x.l.v < 0 ? x.l.cat === 'Fornecedores' : x.l.cat === 'Depósitos'));
   const cap = new Map(lotes.map(y => [y.l, Math.abs(y.l.v)])); // quanto ainda cabe em cada lote
   const opts = x => {
     const v = Math.abs(x.l.v), sinal = x.l.v > 0 ? -1 : 1; // crédito sem par → procurar débito (lote) que contenha o valor
@@ -1276,7 +1304,7 @@ function drawTransf() {
     const sug = cand.find(y => cabe(y) && hint && contaById(y.i.contaId)?.empresa === hint) || (!hint ? cand.find(cabe) : null);
     if (sug) cap.set(sug.l, cap.get(sug.l) - v);
     // sem lote sugerido: se veio da própria empresa, é dinheiro de fora do MOV4; se veio de outra empresa do grupo, falta o extrato dela
-    const faltaExtrato = bancoOrig && S.contas.some(c => norm(c.banco) === norm(bancoOrig) && (!hint || c.empresa === hint) && !IMP.some(i => i.contaId === c.id));
+    const faltaExtrato = bancoOrig && S.contas.some(c => norm(c.banco) === norm(bancoOrig) && (!hint || c.empresa === hint) && !IMP.some(i => i.contaId === c.id) && !IMP.done?.has(c.id));
     const padrao = sug ? 'lote' : ((hint && hint !== contaById(x.i.contaId)?.empresa) || faltaExtrato ? 'manter' : 'fora');
     return { cand, sug, padrao };
   };
@@ -1285,15 +1313,28 @@ function drawTransf() {
     <div class="scroll"><table><thead><tr><th>Conta</th><th>Histórico</th><th class="n">Valor</th><th>O que fazer</th></tr></thead><tbody>
     ${sem.map((x, k) => { const { cand, sug, padrao } = opts(x); x.cand = cand; return `<tr class="st-warn"><td>${esc(contaById(x.i.contaId)?.nome)}</td><td>${esc(x.l.h)}</td><td class="n ${x.l.v < 0 ? 'neg' : 'ok'}">${num(x.l.v)}</td>
       <td><select data-tsel="${k}" style="max-width:420px">
-        ${cand.map((y, j) => `<option value="lote:${j}" ${y === sug ? 'selected' : ''}>Separar de: ${esc(contaById(y.i.contaId)?.nome + ' · ' + y.l.h + ' · ' + num(y.l.v))}</option>`).join('')}
+        ${cand.map((y, j) => `<option value="lote:${j}" ${y === sug ? 'selected' : ''}>Separar de: ${esc(contaById(y.i.contaId)?.nome + (y.i.ghost ? ' (já gravada)' : '') + ' · ' + y.l.h + ' · ' + num(y.l.v))}</option>`).join('')}
         <option value="fora" ${padrao === 'fora' ? 'selected' : ''}>${x.l.v > 0 ? 'Veio de fora do grupo → Outros' : 'Foi para fora do grupo → Fornecedores'}</option>
         <option value="manter" ${padrao === 'manter' ? 'selected' : ''}>Manter como transferência (falta o extrato da outra conta)</option>
       </select></td></tr>`; }).join('')}
     </tbody></table></div>
     <div class="foot"><button class="b pri" id="iTrApply">Aplicar</button></div></div>`;
-  $('iTrApply').onclick = () => {
+  $('iTrApply').onclick = async () => {
     const acts = sem.map((x, k) => [x, $('iTransf').querySelector(`[data-tsel="${k}"]`).value]);
+    let mexeuGravado = false;
     for (const [x, a] of acts) {
+      if (a.startsWith('lote:') && x.cand[+a.slice(5)]?.i.ghost) {
+        // lote de uma conta já gravada: separa direto no banco (o saldo da conta não muda)
+        const y = x.cand[+a.slice(5)], v = -x.l.v, resto = r2(y.l.v - v);
+        if (Math.abs(y.l.v) < Math.abs(v) - 0.005) { toast(`Não dá para separar ${brl(Math.abs(v))} de “${y.l.h}”: o lote só tem ${brl(Math.abs(y.l.v))}.`, 'bad', 9000); continue; }
+        try {
+          if (Math.abs(resto) < 0.005) await q(sb.from('mov4_lancamentos').delete().eq('id', y.l.id));
+          else await q(sb.from('mov4_lancamentos').update({ valor: resto }).eq('id', y.l.id));
+          await q(sb.from('mov4_lancamentos').insert({ data: $('iDate').value, conta_id: y.i.contaId, historico: y.l.h + ' (transferência separada)', valor: r2(v), categoria: TR, origem_cat: 'divisão' }));
+          y.l.v = resto; x.l.par = true; x.l.parManual = true; x.l.parG = contaById(y.i.contaId)?.nome; mexeuGravado = true;
+        } catch (e) { toast('Erro ao separar no lote gravado: ' + e.message, 'bad', 9000); }
+        continue;
+      }
       if (a === 'fora') { x.l.cat = x.l.v > 0 ? 'Outros' : 'Fornecedores'; x.l.src = 'manual'; }
       else if (a === 'manter') { x.l.manter = true; }
       else if (a.startsWith('lote:')) {
@@ -1306,7 +1347,9 @@ function drawTransf() {
         if (Math.abs(y.l.v) < 0.005) y.i.lanc.splice(idx, 1);
       }
     }
-    toast('Transferências ajustadas.'); pairTransfers();
+    toast('Transferências ajustadas.');
+    if (mexeuGravado) { await impInfo(); avisaPainel(); }
+    pairTransfers();
   };
 }
 
@@ -1351,7 +1394,7 @@ function drawImp(it) {
     ${it.lanc.map((l, i) => `<tr class="${l.src === 'padrão' ? 'l-padrao' : l.src === 'manual' ? 'l-manual' : l.par ? 'l-par' : ''}"><td class="h"><input value="${esc(l.h)}" data-ih="${it.key}:${i}" aria-label="Histórico" ${it.saved ? 'disabled' : ''}></td>
       <td class="n"><input class="num ${l.v < 0 ? 'neg' : ''}" value="${num(l.v)}" data-iv="${it.key}:${i}" aria-label="Valor" title="Use sinal de menos para saídas" ${it.saved ? 'disabled' : ''}></td>
       <td><select data-ic="${it.key}:${i}" ${it.saved ? 'disabled' : ''}>${catOptions(l.v, l.cat)}</select>
-        ${l.par ? '<span class="pill ok" title="Transferência com a outra ponta encontrada em outra conta">⇄ par</span>' : ''}${l.cat === 'Estorno' ? '<span class="pill" title="Débito e estorno no mesmo dia: um anula o outro e os dois ficam fora dos totais de pagamentos e recebimentos">↺ estorno</span>' : ''}${l.src === 'padrão' ? '<span class="pill" title="Nenhuma regra reconheceu este histórico: saída vai para Fornecedores e entrada para Depósitos">padrão</span>' : ''}${l.src === 'divisão' ? '<span class="pill info">separado</span>' : ''}${l.src === 'manual' ? '<span class="pill info">você</span>' : ''}</td>
+        ${l.par ? `<span class="pill ok" title="${l.parG ? 'Outra ponta já gravada em ' + esc(l.parG) : 'Transferência com a outra ponta encontrada em outra conta'}">⇄ par${l.parG ? ' · ' + esc(l.parG) : ''}</span>` : ''}${l.cat === 'Estorno' ? '<span class="pill" title="Débito e estorno no mesmo dia: um anula o outro e os dois ficam fora dos totais de pagamentos e recebimentos">↺ estorno</span>' : ''}${l.src === 'padrão' ? '<span class="pill" title="Nenhuma regra reconheceu este histórico: saída vai para Fornecedores e entrada para Depósitos">padrão</span>' : ''}${l.src === 'divisão' ? '<span class="pill info">separado</span>' : ''}${l.src === 'manual' ? '<span class="pill info">você</span>' : ''}</td>
       <td class="n">${it.saved ? '' : `<button class="b sm" data-irule="${it.key}:${i}" title="Sempre classificar este histórico nesta categoria">Regra</button> <button class="b sm danger" data-idel="${it.key}:${i}" title="Excluir linha" aria-label="Excluir linha">✕</button>`}</td></tr>`).join('')}
     </tbody></table></div>
     ${it.saved ? '' : `<div class="row" style="margin-top:8px"><button class="b sm" data-iadd="${it.key}">+ Adicionar lançamento</button></div>`}
