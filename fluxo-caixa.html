@@ -154,8 +154,9 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
       <button class="btn pri" type="submit">Adicionar</button>
     </form>
     <h2>A pagar</h2>
-    <div class="bulk" id="bulk" hidden><b id="bulkN"></b><select id="bulkEmp" aria-label="Empresa para os selecionados"></select><button class="btn pri sm" type="button" id="bulkEmpOk">Aplicar empresa</button><select id="bulkSt" aria-label="Status para os selecionados"></select><button class="btn sm" type="button" id="bulkStOk">Aplicar status</button><button class="btn sm" type="button" id="bulkClr">Limpar seleção</button></div>
-    <div class="scroll"><table id="tPag" class="stack"><thead><tr><th><label class="ck"><input type="checkbox" id="ckAll" aria-label="Selecionar todos"></label>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th>Status</th><th>Empresa</th><th></th></tr></thead><tbody></tbody></table></div>
+    <div class="bulk" id="bulk" hidden><b id="bulkN"></b><select id="bulkEmp" aria-label="Empresa para os selecionados"></select><button class="btn pri sm" type="button" id="bulkEmpOk">Aplicar empresa</button><select id="bulkSt" aria-label="Status para os selecionados"></select><button class="btn sm" type="button" id="bulkStOk">Aplicar status</button><button class="btn sm dngb" type="button" id="bulkDel">Excluir selecionados</button><button class="btn sm" type="button" id="bulkClr">Limpar seleção</button></div>
+    <div class="scroll"><table id="tPag" class="stack"><thead><tr><th><label class="ck"><input type="checkbox" id="ckAll" aria-label="Selecionar todos"></label>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th>Status</th><th>Empresa</th><th></th></tr>
+      <tr class="flt"><th><input id="fDoc" placeholder="Filtrar documento" aria-label="Filtrar documento"></th><th><input id="fNome" placeholder="Filtrar fornecedor" aria-label="Filtrar fornecedor"></th><th><input id="fVal" placeholder="valor, >1000, <500" aria-label="Filtrar valor"></th><th><select id="fSt" aria-label="Filtrar status"></select></th><th><select id="fEmp" aria-label="Filtrar empresa"></select></th><th><button type="button" class="x" id="fLimpa" hidden>Limpar filtros</button></th></tr></thead><tbody></tbody></table></div>
     <details id="exDet"><summary id="exSum">Excluídos do dia</summary>
       <div class="scroll" style="margin-top:8px"><table id="tExc" class="stack"><thead><tr><th>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th></th></tr></thead><tbody></tbody></table></div>
     </details>
@@ -307,6 +308,9 @@ select.emp{font-weight:600}
 .recbox.provbox{border-left-color:#f59e0b}tr.provok td{opacity:.55}tr.provok td:last-child{opacity:1}.btn.sm{padding:4px 10px;font-size:13px}
 .bulk{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 14px;margin:6px 0 10px;background:var(--panel);border:1px solid var(--line);border-left:4px solid #0147ff;border-radius:12px;box-shadow:var(--sh)}.bulk select{min-width:150px;min-height:36px;border:1px solid var(--line);border-radius:10px;padding:4px 10px;background:var(--panel);font-size:14px}#tPag td:first-child{white-space:nowrap}.bulk b{margin-right:6px}label.ck{display:inline-flex;align-items:center;margin-right:10px;vertical-align:middle;cursor:pointer}label.ck input{width:18px;height:18px;cursor:pointer;accent-color:#0147ff}
 .fchip.semchip{border-left:4px dashed #f59e0b}
+#tPag thead tr.flt th{padding:4px 6px 8px;font-weight:400}#tPag tr.flt input,#tPag tr.flt select{width:100%;min-width:0;min-height:32px;border:1px solid var(--line);border-radius:8px;padding:3px 8px;background:var(--panel);font-size:13px;text-align:left}#tPag tr.flt .on{border-color:#0147ff;box-shadow:0 0 0 2px rgba(1,71,255,.15)}
+.btn.dngb{color:var(--neg);border-color:var(--neg)}.btn.dngb.arm{background:var(--neg);color:#fff}
+@media (max-width:760px){#tPag.stack thead{display:block}#tPag.stack thead tr:first-child{display:none}#tPag.stack thead tr.flt{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}#tPag.stack thead tr.flt th{display:block;padding:0}}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -805,6 +809,7 @@ function renderDia(){
   $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')+(()=>{const se=rows.filter(r=>!r.emp&&r.st!==NP);return se.length?`<button type="button" class="fchip semchip${fAt('emp','')}" data-ft="emp" data-fv="">Sem empresa: ${se.length} · R$ ${brl(sumv(se))}</button>`:''})()
     +(FILTRO?`<span class="fnote">Mostrando só ${FILTRO.t==='emp'?(FILTRO.v?'a empresa':'os títulos'):'o status'} <b>${FILTRO.t==='emp'&&!FILTRO.v?'sem empresa':esc(FILTRO.v)}</b> · clique em “Total a pagar” para ver tudo</span>`:'');
   if(FILTRO)rows=rows.filter(r=>FILTRO.t==='emp'?r.emp===FILTRO.v:(r.st||'Sem status')===FILTRO.v);
+  rows=rows.filter(passaColF);
   if(MARC_DIA!==d){MARC=new Set();MARC_DIA=d}
   {const vis=new Set(rows.map(refOf));for(const k of [...MARC])if(!vis.has(k))MARC.delete(k)}
   VIS_ROWS=rows;
@@ -857,6 +862,39 @@ $('#tPag').addEventListener('click',e=>{const b=e.target.closest('.x');if(!b)ret
   const id=tr.dataset.id;S.vencidos=S.vencidos.filter(v=>v.ref!=='m:'+id);for(const sd of [...new Set([...srcsOf(S.sel),S.sel])])if(S.manuais[sd])S.manuais[sd]=S.manuais[sd].filter(m=>m.id!==id);save();render()});
 $('#mSt').innerHTML=stOpts('');
 let VIS_ROWS=[];
+// filtros no cabeçalho da tabela A pagar
+const COLF={doc:'',nome:'',val:'',st:'*',emp:'*'};
+const semAc=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
+function passaColF(r){
+  if(COLF.doc&&!semAc(r.doc).includes(semAc(COLF.doc)))return false;
+  if(COLF.nome&&!semAc(r.nome).includes(semAc(COLF.nome)))return false;
+  if(COLF.val){const m=COLF.val.trim().match(/^([<>]=?)\s*(.+)$/);
+    if(m){const n=pnum(m[2]),v=r.valor;if(!((m[1]==='>'&&v>n)||(m[1]==='>='&&v>=n)||(m[1]==='<'&&v<n)||(m[1]==='<='&&v<=n)))return false}
+    else{const q=COLF.val.replace(/[^\d,]/g,'');if(q&&!brl(r.valor).replace(/\./g,'').includes(q))return false}}
+  if(COLF.st!=='*'&&(r.st||'')!==COLF.st)return false;
+  if(COLF.emp!=='*'&&(r.emp||'')!==COLF.emp)return false;
+  return true}
+$('#fSt').innerHTML='<option value="*">Todos</option><option value="">Sem status</option>'+STATUS.filter(Boolean).map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+$('#fEmp').innerHTML='<option value="*">Todas</option><option value="">Sem empresa</option>'+EMPRESAS.map(e=>`<option value="${e}">${e}</option>`).join('');
+function lerColF(){COLF.doc=$('#fDoc').value;COLF.nome=$('#fNome').value;COLF.val=$('#fVal').value;COLF.st=$('#fSt').value;COLF.emp=$('#fEmp').value;
+  const on=!!(COLF.doc||COLF.nome||COLF.val||COLF.st!=='*'||COLF.emp!=='*');$('#fLimpa').hidden=!on;
+  for(const [id,a] of [['#fDoc',COLF.doc],['#fNome',COLF.nome],['#fVal',COLF.val],['#fSt',COLF.st!=='*'],['#fEmp',COLF.emp!=='*']])$(id).classList.toggle('on',!!a);
+  renderDia()}
+for(const id of ['#fDoc','#fNome','#fVal'])$(id).addEventListener('input',lerColF);
+for(const id of ['#fSt','#fEmp'])$(id).addEventListener('change',e=>{e.stopPropagation();lerColF()});
+$('#fLimpa').onclick=()=>{$('#fDoc').value=$('#fNome').value=$('#fVal').value='';$('#fSt').value=$('#fEmp').value='*';lerColF()};
+// excluir em massa (pede confirmação no segundo clique)
+let delArm=null;
+$('#bulkDel').onclick=()=>{const b=$('#bulkDel'),n=MARC.size;if(!n)return;
+  if(!delArm){b.textContent=`Confirmar exclusão de ${n}?`;b.classList.add('arm');delArm=setTimeout(()=>{delArm=null;b.textContent='Excluir selecionados';b.classList.remove('arm')},5000);return}
+  clearTimeout(delArm);delArm=null;b.textContent='Excluir selecionados';b.classList.remove('arm');
+  const d=S.sel;let ne=0,nm=0,nv=0;
+  for(const ref of MARC){const [t,...rest]=ref.split(':'),id=rest.join(':');
+    if(t==='k'){S.excl[id]=true;S.vencidos=S.vencidos.filter(v=>v.ref!=='e:'+id);ne++}
+    else if(t==='m'){S.vencidos=S.vencidos.filter(v=>v.ref!=='m:'+id);for(const sd of [...new Set([...srcsOf(d),d])])if(S.manuais[sd])S.manuais[sd]=S.manuais[sd].filter(m=>m.id!==id);nm++}
+    else if(t==='v'){const v=S.vencidos.find(v=>v.id===id);if(v){v.prog='';nv++}}}
+  MARC.clear();save();render();
+  msg([ne?`${ne} título(s) do ERP excluído(s) do dia (dá para restaurar em “Excluídos do dia”)`:'',nm?`${nm} lançamento(s) manual(is) removido(s)`:'',nv?`${nv} vencido(s) devolvido(s) para a aba Vencidos`:''].filter(Boolean).join(' · ')+'.')};
 $('#bulkEmp').innerHTML='<option value="">Empresa…</option>'+EMPRESAS.map(e=>`<option value="${e}">${e}</option>`).join('')+'<option value="-">(tirar empresa)</option>';
 $('#bulkSt').innerHTML='<option value="">Status…</option>'+STATUS.filter(Boolean).map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('')+'<option value="-">(sem status)</option>';
 function atualizaBulk(){const sel=VIS_ROWS.filter(r=>MARC.has(refOf(r)));$('#bulk').hidden=!sel.length;$('#bulkN').textContent=`${sel.length} selecionado(s) · R$ ${brl(sumv(sel))}`;
