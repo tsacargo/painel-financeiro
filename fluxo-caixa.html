@@ -121,7 +121,7 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
 
   <div class="pane" id="p-cons">
     <p class="cap" style="margin:0 0 10px">Clique num dia para abrir o movimento. O dia anterior fica aberto (verde) para você ajustar recebido, pago e orçamentos; os dias antes dele fecham e travam sozinhos. O Anterior sempre vem do saldo do dia anterior e ficam guardados. O limite cash digitado num dia soma no saldo desse dia (e segue para os dias seguintes).</p>
-    <div class="row"><label for="hv" style="font-weight:600">Dias anteriores</label><span id="simInfo" class="siminfo" hidden></span><button class="btn" id="bSim" type="button" hidden>Limpar simulações</button><select id="hv"><option value="nao">Não mostrar</option><option value="mes">Mês atual</option><option value="tudo">Todo o histórico (2026)</option></select><button class="btn" id="bHoje" type="button" title="Rolar a tabela até o dia aberto e hoje">Ir para hoje</button></div>
+    <div class="row"><label for="hv" style="font-weight:600">Dias anteriores</label><span id="simInfo" class="siminfo" hidden></span><button class="btn" id="bSim" type="button" hidden>Limpar simulações</button><select id="hv"><option value="nao">Não mostrar</option><option value="mes">Mês atual</option><option value="tudo">Todo o histórico (2026)</option></select><button class="btn" id="bHoje" type="button" title="Rolar a tabela até o dia aberto e hoje">Ir para hoje</button><span class="cap" id="bolInfo"></span><button class="btn" id="bBol" type="button" title="Ler de novo os boletos antecipados do Painel de Boletos">Atualizar boletos</button></div>
     <div class="scroll tbl"><table id="tCons" class="stack"><thead><tr><th>Dia</th><th class="num">Anterior</th><th class="num">A receber</th><th class="num">Antecipação</th><th class="num">Orç. a receber</th><th class="num">A pagar</th><th class="num" title="Valores que você está simulando não pagar">Simular (não pagar)</th><th class="num">Orç. a pagar</th><th class="num">Saldo</th><th class="num">Limite cash</th></tr></thead><tbody></tbody></table></div>
   </div>
 
@@ -316,6 +316,7 @@ select.emp{font-weight:600}
 .cob-PIX{background:light-dark(#dcf5e7,#123524);color:light-dark(#166534,#7ee2a8)}.cob-BOLETO{background:light-dark(#e3ecff,#16285a);color:light-dark(#0137c4,#9db7ff)}.cob-DEPOSITO{background:light-dark(#efe7ff,#2c1d55);color:light-dark(#5b21b6,#c4b0ff)}.cob-CARTAO{background:light-dark(#fff1dc,#3d2a0c);color:light-dark(#9a5b00,#ffc66d)}.cob-sem{background:transparent;color:var(--mut);font-weight:500;border:1px dashed var(--line)}.cob-nf{background:light-dark(#fde8e8,#3a1515);color:var(--neg)}
 .cobchips{margin:4px 0 6px;align-items:center}.cobchips>.cap{margin-right:4px;border:0!important;background:none!important;box-shadow:none!important;padding:0 4px!important}#bulk[hidden],#cobChips[hidden]{display:none!important}#tPag tr.flt #fFil{min-width:76px}.fchip.cobchip.on{outline:2px solid #0147ff}
 select.emp.auto{border-style:dashed}
+input.o.auto{border-style:dashed!important;border-color:#46ac74!important}#bolInfo{margin-left:auto}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -702,10 +703,10 @@ function serie(){
     const ant=d in S.antOv?S.antOv[d]:(prev===null?(x.anterior||0):prev);
     const lim=d in S.lim?S.lim[d]:0;
     const rl=S.realiz[d]||[];const ov=d in (S.recOv||{});const temR=rl.length>0||ov;const recEf=ov?S.recOv[d]:(rl.length?sumv(rl):x.receber);
-    const antec=+S.antec[d]||0;const sim=+S.simP[d]||0;
+    const antec=antecDia(d);const antAuto=!(d in S.antec)&&!!(S.bolAnt&&S.bolAnt[d]);const sim=+S.simP[d]||0;
     const pOv=d in S.pagOv;const pagEf=pOv?S.pagOv[d]:r2(x.pagar-exc+(S.inclMan?man:0)-nao+venc);
     const saldo=r2(ant+recEf-antec+sim+orcR-pagEf-orcP+lim);
-    out.push({d,pagOv:pOv,pagEf,antec,sim,ant:r2(ant),antProprio:d in S.antOv,recOv:ov,rec:recEf,recErp:x.receber,temR,orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:saldo,origem:x.origem});prev=saldo;limPrev=lim;
+    out.push({d,pagOv:pOv,pagEf,antec,antAuto,sim,ant:r2(ant),antProprio:d in S.antOv,recOv:ov,rec:recEf,recErp:x.receber,temR,orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:saldo,origem:x.origem});prev=saldo;limPrev=lim;
   }
   return out;
 }
@@ -773,7 +774,8 @@ function linhaCons(x){
   const dia=`<td title="${esc(og)}"><div class="dia"><b>${DOW[dt(x.d).getDay()]}</b><span class="dt">${fmtD(x.d).slice(0,5)}</span>${tag}</div>${feriado(x.d)?sub('Feriado: '+esc(feriado(x.d))):''}${sub(esc(ogS),'og')}</td>`;
   const an=+x.antec||0,rl=r2(x.rec-an);
   const rec=x.hist?(x.edit?inp('h1',rl,'A receber (já sem a antecipação)'):(x.rec?brl(rl):'')):(ab?inp('rec',rl,'A receber (valor final do dia, já sem a antecipação)')+sub(x.temR?'ERP '+brl(x.recErp):''):(x.temR?`<b>${brl(rl)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(r2(x.recErp-an))));
-  const anC=(ed&&!isFds(x.d))?inp('antec',x.antec,'Antecipação (abate do a receber)','antec'):(x.antec?brl(x.antec):'');
+  const bA=(S.bolAnt||{})[x.d];const bTit=bA?'Painel de Boletos (antecipados com vencimento neste dia): '+Object.entries(bA.b).map(([k,v])=>k+' R$ '+brl(v)).join(' · '):'';
+  const anC=(ed&&!isFds(x.d))?inp('antec',x.antec,'Antecipação (abate do a receber)','antec'+(x.antAuto?' auto':'')).replace('<input ',`<input title="${esc(x.antAuto?bTit+' — digite outro valor para trocar; apague para voltar ao automático':(bA?'Valor digitado. '+bTit+' — apague para voltar ao automático':''))}" `):(x.antec?`<span title="${esc(bTit)}">${brl(x.antec)}</span>`:'');
   const oR=x.hist?(x.edit?inp('h2',x.orcR,'Orçamento a receber'):(x.orcR?brl(x.orcR):'')):inp('r',x.orcR,'Orçamento a receber');
   const pagV=x.hist?x.pag:(x.pagOv?x.pagEf:r2(x.pag+(S.inclMan?x.man:0)));
   const pag=x.hist&&x.edit?inp('h3',x.pag,'A pagar'):(ab&&!x.hist)?inp('pagx',x.pagEf,'A pagar (valor final do dia)')+sub(x.pagOv?'calculado '+brl(r2(x.pag+(S.inclMan?x.man:0)-x.nao+x.venc)):''):`<b>${pagV||!x.hist?brl(pagV):''}</b>${sub(x.nao?'não pagar −'+brl(x.nao):'','neg')}${sub(x.venc?'vencidos +'+brl(x.venc):'')}`;
@@ -782,6 +784,48 @@ function linhaCons(x){
   const lim=ed?inp('lim',x.lim,'Limite cash (soma no saldo)','lim'):(x.lim?brl(x.lim):'');
   return `<tr class="${ed&&!x.hist?'click ':''}${cls} ${isFds(x.d)?'fds':''}" data-d="${x.d}">${dia}<td class="num ${x.ant<0?'neg':''}">${brl(x.ant)}</td><td class="num">${rec}</td><td class="num">${anC}</td><td class="num">${oR}</td><td class="num">${pag}</td><td class="num ${x.sim?'simc':''}">${simC}</td><td class="num">${oP}</td><td class="num ${x.saldo<0?'neg':''}"><b>${brl(x.saldo)}</b></td><td class="num">${lim}</td></tr>`;
 }
+// ===== Antecipações automáticas a partir do Painel de Boletos (Google Sheets) =====
+function antecDia(d){if(S.antec&&d in S.antec)return +S.antec[d]||0;const b=S.bolAnt&&S.bolAnt[d];return b?+b.t||0:0}
+const BOL_ID='1y_l3kOngy5_zkkaoMrtwSzyRCcN91CGeNDscw99togA';
+// banco → colunas e regra de "antecipado" pelo produto/carteira/tipo
+const BOL_BANCOS={
+  DAYCOVAL:{data:['vencimento'],valor:['valor'],cat:['nomedoproduto'],ant:c=>/CESS/.test(c)},
+  SOFISA:{data:['datadevencimento'],valor:['valordotitulo'],cat:['numerodaoperacao'],ant:c=>/VINCUL/.test(c)},
+  ORIGINAL:{data:['vencimento'],valor:['saldodevedor','valor'],cat:['tipo'],ant:c=>/ANTECIP/.test(c)},
+  INTER:{data:['vencto'],valor:['total','valor'],cat:['tipo'],ant:c=>true},
+  AR3:{data:['vencimento'],valor:['valor'],cat:['carteira'],ant:c=>true}};
+const nHead=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,'');
+function gviz(aba){return new Promise((ok,er)=>{const cb='__bol'+Math.random().toString(36).slice(2);const sc=document.createElement('script');const t=setTimeout(()=>{cleanup();er(new Error('tempo esgotado'))},20000);
+  function cleanup(){clearTimeout(t);delete window[cb];sc.remove()}
+  window[cb]=j=>{cleanup();ok(j)};sc.onerror=()=>{cleanup();er(new Error('falha ao ler a planilha'))};
+  sc.src=`https://docs.google.com/spreadsheets/d/${BOL_ID}/gviz/tq?sheet=${encodeURIComponent(aba)}&headers=1&tqx=out:json;responseHandler:${cb}&_=${Date.now()}`;document.head.appendChild(sc)})}
+const bolData=v=>{if(v==null)return null;if(typeof v==='string'){const m=v.match(/(\d{2})\/(\d{2})\/(\d{4})(?!.*\d{2}\/\d{2}\/\d{4})/);if(m)return `${m[3]}-${m[2]}-${m[1]}`;const g=v.match(/^Date\((\d+),(\d+),(\d+)/);if(g)return `${g[1]}-${String(+g[2]+1).padStart(2,'0')}-${String(g[3]).padStart(2,'0')}`}return null};
+const bolNum=v=>typeof v==='number'?v:pnum(String(v||'').replace(/^R\$\s*/,''));
+let BOL_INFO={quando:null,erro:null,n:0,tot:0};
+async function lerBoletos(manual){
+  const novo={};let n=0,tot=0;const falhas=[];
+  for(const [aba,c] of Object.entries(BOL_BANCOS)){
+    try{const j=await gviz(aba);const cols=j.table.cols.map(x=>nHead(x.label));
+      const idx=ks=>{for(const k of ks){const i=cols.lastIndexOf(k);if(i>=0)return i}return -1};
+      const iD=idx(c.data),iV=idx(c.valor),iC=idx(c.cat);if(iD<0||iV<0){falhas.push(aba+' (colunas)');continue}
+      for(const r of j.table.rows){const cel=i=>r.c[i]?(r.c[i].f??r.c[i].v):null;
+        const cat=iC>=0?nHead(cel(iC)).toUpperCase():'';if(!c.ant(cat))continue;
+        const d=bolData(r.c[iD]?(typeof r.c[iD].f==='string'?r.c[iD].f:r.c[iD].v):null)||bolData(String(cel(iD)||''));const v=bolNum(r.c[iV]?r.c[iV].v:null);
+        if(!d||!v)continue;const e=effR(d);const o=novo[e]=novo[e]||{t:0,b:{}};o.t=r2(o.t+v);o.b[aba]=r2((o.b[aba]||0)+v);n++;tot+=v}
+    }catch(err){falhas.push(aba)}
+  }
+  if(falhas.length===Object.keys(BOL_BANCOS).length){BOL_INFO={...BOL_INFO,erro:'Não consegui ler o Painel de Boletos agora.'};renderBol();if(manual)msg(BOL_INFO.erro,1);return}
+  // dias que já passaram ficam como foram guardados (o boleto pago some da planilha); de hoje em diante usa a leitura nova
+  const h=hojeISO(),antes=JSON.stringify(S.bolAnt||{});const fin={};
+  for(const [d,o] of Object.entries(S.bolAnt||{}))if(d<h)fin[d]=o;
+  for(const [d,o] of Object.entries(novo))if(d>=h||!(d in fin))fin[d]=o;
+  for(const d of Object.keys(fin))if(d<new Date(dt(h)-90*864e5).toISOString().slice(0,10))delete fin[d];
+  S.bolAnt=fin;BOL_INFO={quando:new Date(),erro:falhas.length?'Não li: '+falhas.join(', '):null,n,tot:r2(tot)};
+  if(JSON.stringify(fin)!==antes){save();render()}renderBol();
+  if(manual)msg(`Painel de Boletos lido: ${n} boletos antecipados (R$ ${brl(r2(tot))}).`+(BOL_INFO.erro?' '+BOL_INFO.erro:''));
+}
+function renderBol(){const el=$('#bolInfo');if(!el)return;const q=BOL_INFO.quando;
+  el.textContent=q?`Antecipações do Painel de Boletos: ${BOL_INFO.n} boletos · R$ ${brl(BOL_INFO.tot)} · lido às ${String(q.getHours()).padStart(2,'0')}:${String(q.getMinutes()).padStart(2,'0')}`+(BOL_INFO.erro?' · '+BOL_INFO.erro:''):(BOL_INFO.erro||'Lendo o Painel de Boletos…')}
 // o Consolidado sempre abre posicionado no dia aberto / hoje
 var FOCO_CONS=true;
 function focarHoje(){const tb=$('#tCons'),box=tb.closest('.scroll');if(!box||$('#p-cons').hidden)return false;
@@ -795,11 +839,11 @@ function renderCons(sr){sr=visivel(sr);$('#tCons tbody').innerHTML=sr.map(linhaC
   $('#simInfo').hidden=$('#bSim').hidden=!ks.length;$('#simInfo').textContent=ks.length?`Simulação ativa: R$ ${brl(tot)} sem pagar em ${ks.length} dia(s) — o saldo já mostra o efeito`:'';}
 const pnum=s=>{s=String(s).trim().replace(/^R\$\s*/,'');if(!s)return 0;if(s.includes(','))s=s.replace(/\./g,'').replace(',','.');else if(/^-?\d{1,3}(\.\d{3})+$/.test(s))s=s.replace(/\./g,'');return parseFloat(s)||0};
 $('#tCons').addEventListener('change',e=>{const i=e.target.closest('input.o');if(!i)return;const d=i.closest('tr').dataset.d;
-  const antD=dd=>+((S.antec&&S.antec[dd])??(S.hist[dd]&&S.hist[dd][7])??0)||0;
+  const antD=dd=>(S.antec&&dd in S.antec)?+S.antec[dd]||0:(S.hist[dd]?+(S.hist[dd][7]||0):antecDia(dd));
   if(/^h[1-4]$/.test(i.dataset.k)&&S.hist[d]){S.hist[d][+i.dataset.k[1]]=r2(pnum(i.value)+(i.dataset.k==='h1'?antD(d):0));save();render();return}
   if(i.dataset.k==='pagx'){if(i.value.trim()==='')delete S.pagOv[d];else S.pagOv[d]=pnum(i.value);save();render();return}
   if(i.dataset.k==='sim'){if(i.value.trim()===''||pnum(i.value)===0)delete S.simP[d];else S.simP[d]=Math.abs(pnum(i.value));save();render();return}
-  if(i.dataset.k==='antec'){if(i.value.trim()===''||pnum(i.value)===0)delete S.antec[d];else S.antec[d]=Math.abs(pnum(i.value));save();render();return}
+  if(i.dataset.k==='antec'){if(i.value.trim()==='')delete S.antec[d];else S.antec[d]=Math.abs(pnum(i.value));save();render();return}
   if(i.dataset.k==='rec'){if(i.value.trim()==='')delete S.recOv[d];else S.recOv[d]=r2(pnum(i.value)+antD(d));save();render();return}
   if(i.dataset.k==='ant'){if(i.value.trim()==='')delete S.antOv[d];else S.antOv[d]=pnum(i.value);save();render();return}
   if(i.dataset.k==='lim'){if(i.value.trim()==='')delete S.lim[d];else S.lim[d]=pnum(i.value);save();render();return}
@@ -1028,6 +1072,7 @@ $('#tAb').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)
 $('#bSim').addEventListener('click',()=>{S.simP={};save();render();msg('Simulações apagadas. Saldo voltou ao normal.')});
 $('#hv').addEventListener('change',e=>{S.histView=e.target.value;FOCO_CONS=true;save();render()});
 $('#bHoje').onclick=()=>focarHoje();
+$('#bBol').onclick=()=>lerBoletos(true);
 function render(){fecharDias();SR=visivel(serie());$('#hv').value=S.histView;renderFer();renderAb();renderVenc();renderKpis(SR);draw();renderCons(SR);renderDia();$('#cRes').value=S.reserva||0;$('#cFds').checked=S.fimSemana!==false;$('#cMan').checked=!!S.inclMan}
 $('#cRes').addEventListener('change',e=>{S.reserva=pnum(e.target.value);save();render()});
 $('#cFds').addEventListener('change',e=>{S.fimSemana=e.target.checked;save();render()});
@@ -1188,7 +1233,7 @@ const rotular=()=>{for(const tb of document.querySelectorAll('table.stack')){con
   for(const tr of tb.tBodies[0]?.rows||[]){let i=0;for(const c of tr.cells){if(c.dataset.l===undefined)c.dataset.l=hs[i]||'';const tx=c.textContent.trim();c.classList.toggle('vz',!c.querySelector('input,select,button')&&(tx===''||tx==='–'));i+=c.colSpan}}}};
 new MutationObserver(rotular).observe(document.body,{childList:true,subtree:true});
 aplicaTema(tema);
-if(!NUVEM){render();rotular()}
+if(!NUVEM){render();rotular();setTimeout(()=>lerBoletos(),500)}
 else (async()=>{
   const L=$('#login');L.hidden=false;
   if(!window.supabase){$('#lErr').textContent='Não foi possível carregar o Supabase (sem internet?).';return}
@@ -1207,6 +1252,7 @@ else (async()=>{
       const u=(await sb.auth.getUser()).data.user;usuario=u?.email||'';saudar(usuario);
       L.hidden=true;$('#nuvem').hidden=false;$('#bSair').hidden=false;rotular();
       setInterval(checarNovidades,60000);addEventListener('focus',checarNovidades);
+      lerBoletos();setInterval(()=>lerBoletos(),10*60000);
     }catch(e){$('#lErr').textContent='Erro ao carregar: '+(e.message||e)}
   };
   sb.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){recuperando=true;L.hidden=false;$('#lMsg').textContent='Digite sua nova senha.';$('#lEmail').closest('label').hidden=true;$('#lEmail').required=false;$('#lSenha').autocomplete='new-password';$('#lBtn').textContent='Salvar nova senha';$('#lEsq').hidden=true}});
