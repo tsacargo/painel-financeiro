@@ -154,9 +154,10 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
       <button class="btn pri" type="submit">Adicionar</button>
     </form>
     <h2>A pagar</h2>
+    <div class="sum cobchips" id="cobChips" hidden></div>
     <div class="bulk" id="bulk" hidden><b id="bulkN"></b><select id="bulkEmp" aria-label="Empresa para os selecionados"></select><button class="btn pri sm" type="button" id="bulkEmpOk">Aplicar empresa</button><select id="bulkSt" aria-label="Status para os selecionados"></select><button class="btn sm" type="button" id="bulkStOk">Aplicar status</button><button class="btn sm dngb" type="button" id="bulkDel">Excluir selecionados</button><button class="btn sm" type="button" id="bulkClr">Limpar seleção</button></div>
-    <div class="scroll"><table id="tPag" class="stack"><thead><tr><th><label class="ck"><input type="checkbox" id="ckAll" aria-label="Selecionar todos"></label>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th>Status</th><th>Empresa</th><th></th></tr>
-      <tr class="flt"><th><input id="fDoc" placeholder="Filtrar documento" aria-label="Filtrar documento"></th><th><input id="fNome" placeholder="Filtrar fornecedor" aria-label="Filtrar fornecedor"></th><th><input id="fVal" placeholder="valor, >1000, <500" aria-label="Filtrar valor"></th><th><select id="fSt" aria-label="Filtrar status"></select></th><th><select id="fEmp" aria-label="Filtrar empresa"></select></th><th><button type="button" class="x" id="fLimpa" hidden>Limpar filtros</button></th></tr></thead><tbody></tbody></table></div>
+    <div class="scroll"><table id="tPag" class="stack"><thead><tr><th><label class="ck"><input type="checkbox" id="ckAll" aria-label="Selecionar todos"></label>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th>Cobrança</th><th>Filial</th><th>Status</th><th>Empresa</th><th></th></tr>
+      <tr class="flt"><th><input id="fDoc" placeholder="Filtrar documento" aria-label="Filtrar documento"></th><th><input id="fNome" placeholder="Filtrar fornecedor" aria-label="Filtrar fornecedor"></th><th><input id="fVal" placeholder="valor, >1000, <500" aria-label="Filtrar valor"></th><th><select id="fCob" aria-label="Filtrar cobrança"><option value="*">Todas</option></select></th><th><select id="fFil" aria-label="Filtrar filial"><option value="*">Todas</option></select></th><th><select id="fSt" aria-label="Filtrar status"></select></th><th><select id="fEmp" aria-label="Filtrar empresa"></select></th><th><button type="button" class="x" id="fLimpa" hidden>Limpar filtros</button></th></tr></thead><tbody></tbody></table></div>
     <details id="exDet"><summary id="exSum">Excluídos do dia</summary>
       <div class="scroll" style="margin-top:8px"><table id="tExc" class="stack"><thead><tr><th>Documento</th><th>Fornecedor</th><th class="num">Valor</th><th></th></tr></thead><tbody></tbody></table></div>
     </details>
@@ -311,6 +312,9 @@ select.emp{font-weight:600}
 #tPag thead tr.flt th{padding:4px 6px 8px;font-weight:400}#tPag tr.flt input,#tPag tr.flt select{width:100%;min-width:0;min-height:32px;border:1px solid var(--line);border-radius:8px;padding:3px 8px;background:var(--panel);font-size:13px;text-align:left}#tPag tr.flt .on{border-color:#0147ff;box-shadow:0 0 0 2px rgba(1,71,255,.15)}
 .btn.dngb{color:var(--neg);border-color:var(--neg)}.btn.dngb.arm{background:var(--neg);color:#fff}
 @media (max-width:760px){#tPag.stack thead{display:block}#tPag.stack thead tr:first-child{display:none}#tPag.stack thead tr.flt{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px}#tPag.stack thead tr.flt th{display:block;padding:0}}
+.cob{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--hotsoft);color:var(--ink)}
+.cob-PIX{background:light-dark(#dcf5e7,#123524);color:light-dark(#166534,#7ee2a8)}.cob-BOLETO{background:light-dark(#e3ecff,#16285a);color:light-dark(#0137c4,#9db7ff)}.cob-DEPOSITO{background:light-dark(#efe7ff,#2c1d55);color:light-dark(#5b21b6,#c4b0ff)}.cob-CARTAO{background:light-dark(#fff1dc,#3d2a0c);color:light-dark(#9a5b00,#ffc66d)}.cob-sem{background:transparent;color:var(--mut);font-weight:500;border:1px dashed var(--line)}.cob-nf{background:light-dark(#fde8e8,#3a1515);color:var(--neg)}
+.cobchips{margin:4px 0 6px;align-items:center}.cobchips>.cap{margin-right:4px;border:0!important;background:none!important;box-shadow:none!important;padding:0 4px!important}#bulk[hidden],#cobChips[hidden]{display:none!important}#tPag tr.flt #fFil{min-width:76px}.fchip.cobchip.on{outline:2px solid #0147ff}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -481,6 +485,28 @@ function parsePlanilhaDia(rows,STATUS,EMPRESAS){
   return Object.keys(dias).length?dias:null;
 }
 
+// Relatório "Documentos a Pagar por Vencimento - Geral": Dat. Ven. | Fornecedor | Nº Doc. | Serie | Filial | Referência | Operação de Cobrança | Vlr. Devedor
+function parseDocPagar(rows){
+  const norm=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toUpperCase();
+  let h=-1,ix={};
+  for(let i=0;i<Math.min(rows.length,20);i++){const r=(rows[i]||[]).map(norm);
+    if(r.some(c=>c.startsWith('OPERACAO DE COBRANCA'))&&r.some(c=>c.startsWith('N')&&c.includes('DOC'))){h=i;r.forEach((c,j)=>{ix[c]=j});break}}
+  if(h<0)return null;
+  const col=f=>{for(const k in ix)if(f(k))return ix[k];return -1};
+  const cD=col(k=>k.startsWith('DAT')),cN=col(k=>k==='FORNECEDOR'),cDoc=col(k=>k.startsWith('N')&&k.includes('DOC')),cS=col(k=>k.startsWith('SERIE')),
+        cF=col(k=>k==='FILIAL'),cR=col(k=>k.startsWith('REFER')),cO=col(k=>k.startsWith('OPERACAO DE COBRANCA')),cV=col(k=>k.startsWith('VLR')||k.startsWith('VALOR'));
+  const isN=v=>typeof v==='number'&&isFinite(v);
+  const toISO=v=>{if(isN(v)){const d=new Date(Math.round((v-25569)*864e5));return `${d.getUTCFullYear()}-${String(d.getUTCMonth()+1).padStart(2,'0')}-${String(d.getUTCDate()).padStart(2,'0')}`}
+    const m=String(v??'').trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);return m?`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`:null};
+  const cob=v=>{let t=String(v??'').trim().replace(/^\d+\s*-\s*/,'').replace(/^-\s*$/,'').trim();t=norm(t);
+    if(!t)return '';if(t.startsWith('PIX'))return 'PIX';if(t.startsWith('BOLETO'))return 'BOLETO';if(t.startsWith('DEPOSITO'))return 'DEPÓSITO';if(t.startsWith('CARTAO'))return 'CARTÃO';return t};
+  const out=[];
+  for(const r of rows.slice(h+1)){if(!r)continue;const d=toISO(r[cD]);if(!d)continue;
+    const v=isN(r[cV])?r[cV]:(typeof r[cV]==='string'?parseNum(r[cV]):0);if(!v)continue;
+    out.push({d,doc:String(r[cDoc]??'').trim(),nome:String(r[cN]??'').trim(),serie:cS>=0?String(r[cS]??'').trim():'',filial:cF>=0?String(r[cF]??'').trim():'',ref:cR>=0?String(r[cR]??'').trim().slice(0,90):'',cob:cO>=0?cob(r[cO]):'',valor:Math.round(v*100)/100})}
+  return out.length?out:null;
+}
+
 
 {
 const SEED=JSON.parse(document.getElementById('seed').textContent);
@@ -555,6 +581,7 @@ function normaliza(){
 if(!S||!S.days)S=blank();
 if(!S.antOv)S.antOv={};
 if(!S.provOk)S.provOk={};
+if(!S.comp)S.comp={};
 // limpeza: dia importado só com totais (sem títulos) fica como resumo; remove linha "Total Geral" lida como título
 for(const x of Object.values(S.days||{})){if(!x)continue;
   for(const f of ['pagarItens','receberItens'])if(Array.isArray(x[f]))x[f]=x[f].filter(it=>!/^\s*total/i.test(String(it.doc||'')));
@@ -778,11 +805,22 @@ function fecharReaberto(d){
 $('#tCons').addEventListener('click',e=>{const fb=e.target.closest('button[data-fechar]');if(fb){e.stopPropagation();fecharReaberto(fb.dataset.fechar);return}if(e.target.closest('input'))return;const tr=e.target.closest('tr.click[data-d]');if(!tr)return;S.sel=tr.dataset.d;save();tab('dia');render();window.scrollTo({top:$('.tabs').offsetTop-10})});
 
 const stOpts=v=>STATUS.map(s=>`<option value="${esc(s)}" ${s===v?'selected':''}>${s?esc(s):'—'}</option>`).join('');
+// complemento "Documentos a Pagar por Vencimento": filial e operação de cobrança por título (não mexe nos valores do 184)
+let COMPIX={};
+const nKey=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+function compIdx(d){const L=(S.comp||{})[d];if(!L)return null;if(COMPIX[d]&&COMPIX[d].L===L)return COMPIX[d];const by={};for(const e of L){const k=e.doc+'|'+Math.round(e.valor*100);(by[k]=by[k]||[]).push(e)}return COMPIX[d]={L,by}}
+function compInfo(d,it){const ix=compIdx(d);if(!ix)return null;const doc=String(it.doc||'').trim(),n=nKey(it.nome);
+  const c=ix.by[doc+'|'+Math.round(it.valor*100)]||[];let e=c.length>1?(c.find(e=>nKey(e.nome)===n)||c[0]):c[0];
+  if(!e)e=ix.L.find(e=>e.doc===doc&&nKey(e.nome)===n);
+  return e?{cob:e.cob,filial:e.filial,ref:e.ref,vc:Math.abs(e.valor-it.valor)>0.005?e.valor:null}:{cob:'?',filial:''}}
+const COBN={'':'Sem operação','?':'Não encontrado'};
+const cobTd=r=>{if(!r.ci)return '<td></td><td></td>';const c=r.ci.cob;
+  return `<td><span class="cob cob-${c==='?'?'nf':c?nKey(c):'sem'}" title="${esc(r.ci.ref||'')}">${esc(COBN[c]??c)}</span>${r.ci.vc!=null?`<span class="dup">valor no relatório: ${brl(r.ci.vc)}</span>`:''}</td><td>${esc(r.ci.filial||'')}</td>`};
 function dayRows(d){
-  const x=gd(d);const erp=(x.pagarItens||[]).filter(it=>!S.excl[stKey(it.src,it)]).map(it=>({tipo:'erp',doc:it.doc,nome:fullName(it.nome),valor:it.valor,st:getSt(it.src,it),key:stKey(it.src,it),src:it.src,emp:S.emp[stKey(it.src,it)]||''}));
+  const x=gd(d);const erp=(x.pagarItens||[]).filter(it=>!S.excl[stKey(it.src,it)]).map(it=>({tipo:'erp',doc:it.doc,nome:fullName(it.nome),valor:it.valor,st:getSt(it.src,it),key:stKey(it.src,it),src:it.src,emp:S.emp[stKey(it.src,it)]||'',ci:compInfo(it.src,it)}));
   const mSrc=[...new Set([...x.srcs,d])];
   const man=mSrc.flatMap(s=>(S.manuais[s]||[]).map(m=>({...m,src:s}))).map(m=>({tipo:'man',src:m.src,doc:'SEM LANÇAMENTO',nome:m.nome,valor:m.valor,st:m.status||'',emp:m.emp||'',id:m.id,dup:(x.pagarItens||[]).find(it=>Math.abs(it.valor-m.valor)<0.01)}));
-  const ven=S.vencidos.filter(v=>v.prog&&eff(v.prog)===d&&!v.pago).map(v=>({tipo:'venc',doc:v.doc,nome:v.nome,valor:v.valor,st:'VENCIDO',vid:v.id,orig:v.venc,emp:v.emp||''}));
+  const ven=S.vencidos.filter(v=>v.prog&&eff(v.prog)===d&&!v.pago).map(v=>({tipo:'venc',doc:v.doc,nome:v.nome,valor:v.valor,st:'VENCIDO',vid:v.id,orig:v.venc,emp:v.emp||'',ci:compInfo(v.venc,v)}));
   return [...erp,...man,...ven].sort((a,b)=>b.valor-a.valor);
 }
 // títulos marcados NÃO PAGAR vão para a aba Vencidos
@@ -797,7 +835,7 @@ const eCls=r=>r.emp?' e-'+r.emp:'';
 const refOf=r=>r.tipo==='venc'?'v:'+r.vid:r.tipo==='man'?'m:'+r.id:'k:'+r.key;
 let MARC=new Set(),MARC_DIA=null;
 const ck=r=>`<label class="ck"><input type="checkbox" class="selr" data-ref="${esc(refOf(r))}" ${MARC.has(refOf(r))?'checked':''} aria-label="Selecionar"></label>`;
-const vRow=r=>`<tr data-vid="${esc(r.vid)}" class="${eCls(r)}"><td>${ck(r)}${esc(r.doc)}</td><td>${esc(r.nome)}<span class="dup">Vencido em ${fmtD(r.orig)}, programado para este dia</span></td><td class="num">${brl(r.valor)}</td><td><span class="tag venc">VENCIDO</span></td><td>${empSel(r)}</td><td><button class="x" data-a="desprog">Tirar do dia</button></td></tr>`;
+const vRow=r=>`<tr data-vid="${esc(r.vid)}" class="${eCls(r)}"><td>${ck(r)}${esc(r.doc)}</td><td>${esc(r.nome)}<span class="dup">Vencido em ${fmtD(r.orig)}, programado para este dia</span></td><td class="num">${brl(r.valor)}</td>${cobTd(r)}<td><span class="tag venc">VENCIDO</span></td><td>${empSel(r)}</td><td><button class="x" data-a="desprog">Tirar do dia</button></td></tr>`;
 function renderDia(){
   const ds=sorted();if(DIA_INI||!ds.includes(S.sel)){const h=hojeISO();S.sel=ds.find(d=>d>=h&&isUtil(d))||ds.find(d=>d>=h)||ds[ds.length-1];DIA_INI=false}
   $('#selDia').innerHTML=ds.map(d=>`<option value="${d}" ${d===S.sel?'selected':''}>${DOW[dt(d).getDay()]} ${fmtD(d)}${gd(d).pagarItens?'':' (só totais)'}</option>`).join('');
@@ -809,12 +847,19 @@ function renderDia(){
   $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')+(()=>{const se=rows.filter(r=>!r.emp&&r.st!==NP);return se.length?`<button type="button" class="fchip semchip${fAt('emp','')}" data-ft="emp" data-fv="">Sem empresa: ${se.length} · R$ ${brl(sumv(se))}</button>`:''})()
     +(FILTRO?`<span class="fnote">Mostrando só ${FILTRO.t==='emp'?(FILTRO.v?'a empresa':'os títulos'):'o status'} <b>${FILTRO.t==='emp'&&!FILTRO.v?'sem empresa':esc(FILTRO.v)}</b> · clique em “Total a pagar” para ver tudo</span>`:'');
   if(FILTRO)rows=rows.filter(r=>FILTRO.t==='emp'?r.emp===FILTRO.v:(r.st||'Sem status')===FILTRO.v);
+  {const all=dayRows(d).filter(r=>r.ci);const ord=(a,b)=>a.localeCompare(b,'pt',{numeric:true});
+   const cobs=[...new Set(all.map(r=>r.ci.cob))].sort((a,b)=>(a===''||a==='?')-(b===''||b==='?')||ord(a,b)),fils=[...new Set(all.map(r=>r.ci.filial).filter(Boolean))].sort(ord);
+   const setOpts=(el,vals,lab,cur)=>{const h='<option value="*">Todas</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(lab(v))}</option>`).join('');if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h;el.value=vals.includes(cur)?cur:'*'}};
+   setOpts($('#fCob'),cobs,v=>COBN[v]??v,COLF.cob);setOpts($('#fFil'),fils,v=>'Filial '+v,COLF.fil);
+   COLF.cob=$('#fCob').value;COLF.fil=$('#fFil').value;
+   $('#cobChips').innerHTML=all.length?'<span class="cap">Cobrança:</span>'+cobs.map(c=>{const v=sumv(all.filter(r=>r.ci.cob===c&&r.st!==NP));return `<button type="button" class="fchip cobchip${COLF.cob===c?' on':''}" data-cob="${esc(c)}"><span class="cob cob-${c==='?'?'nf':c?nKey(c):'sem'}">${esc(COBN[c]??c)}</span> R$ ${brl(v)}</button>`}).join(''):'';
+   $('#cobChips').hidden=!all.length}
   rows=rows.filter(passaColF);
   if(MARC_DIA!==d){MARC=new Set();MARC_DIA=d}
   {const vis=new Set(rows.map(refOf));for(const k of [...MARC])if(!vis.has(k))MARC.delete(k)}
   VIS_ROWS=rows;
-  $('#tPag tbody').innerHTML=x.pagarItens?rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-k="${esc(r.key||'')}" data-id="${esc(r.id||'')}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${ck(r)}${r.tipo==='man'?'<span class="tag man">SEM LANÇAMENTO</span>':esc(r.doc)}</td><td>${esc(r.nome)}${fimS(r)}${r.dup?`<span class="dup">Mesmo valor já está no ERP: doc ${esc(r.dup.doc)} – ${esc(fullName(r.dup.nome))}. Remova o manual se for o mesmo.</span>`:''}</td><td class="num">${brl(r.valor)}</td><td><select aria-label="Status">${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td>${r.tipo==='man'?'<button class="x">Remover</button>':'<button class="x" data-a="excl">Excluir</button>'}</td></tr>`).join('')
-    :`<tr><td colspan="6">Este dia veio só com totais da planilha (A pagar R$ ${brl(x.pagar)}). Importe o relatório do ERP para ver os títulos.</td></tr>`+rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-id="${esc(r.id)}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${ck(r)}<span class="tag man">SEM LANÇAMENTO</span></td><td>${esc(r.nome)}</td><td class="num">${brl(r.valor)}</td><td><select>${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td><button class="x">Remover</button></td></tr>`).join('');
+  $('#tPag tbody').innerHTML=x.pagarItens?rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-k="${esc(r.key||'')}" data-id="${esc(r.id||'')}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${ck(r)}${r.tipo==='man'?'<span class="tag man">SEM LANÇAMENTO</span>':esc(r.doc)}</td><td>${esc(r.nome)}${fimS(r)}${r.dup?`<span class="dup">Mesmo valor já está no ERP: doc ${esc(r.dup.doc)} – ${esc(fullName(r.dup.nome))}. Remova o manual se for o mesmo.</span>`:''}</td><td class="num">${brl(r.valor)}</td>${cobTd(r)}<td><select aria-label="Status">${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td>${r.tipo==='man'?'<button class="x">Remover</button>':'<button class="x" data-a="excl">Excluir</button>'}</td></tr>`).join('')
+    :`<tr><td colspan="8">Este dia veio só com totais da planilha (A pagar R$ ${brl(x.pagar)}). Importe o relatório do ERP para ver os títulos.</td></tr>`+rows.map(r=>r.tipo==='venc'?vRow(r):`<tr data-id="${esc(r.id)}" class="${r.st===NP?'np':''}${eCls(r)}"><td>${ck(r)}<span class="tag man">SEM LANÇAMENTO</span></td><td>${esc(r.nome)}</td><td class="num">${brl(r.valor)}</td>${cobTd(r)}<td><select>${stOpts(r.st)}</select></td><td>${empSel(r)}</td><td><button class="x">Remover</button></td></tr>`).join('');
   const rl=S.realiz[d]||[];const tot=sumv(rl);
   if(d in (S.recOv||{})){$('#recInfo').textContent=`Valor digitado no Consolidado: R$ ${brl(S.recOv[d])} — é este que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}). Apague o campo no Consolidado para voltar a usar os lançamentos abaixo.`}else
   $('#recInfo').textContent=rl.length?`Total que caiu: R$ ${brl(tot)} — é este valor que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}; diferença R$ ${brl(r2(tot-x.receber))}).`:`Nada lançado ainda: o saldo do dia está usando a previsão do ERP (R$ ${brl(x.receber)}). Lance o que caiu em cada conta.`;
@@ -863,7 +908,7 @@ $('#tPag').addEventListener('click',e=>{const b=e.target.closest('.x');if(!b)ret
 $('#mSt').innerHTML=stOpts('');
 let VIS_ROWS=[];
 // filtros no cabeçalho da tabela A pagar
-const COLF={doc:'',nome:'',val:'',st:'*',emp:'*'};
+const COLF={doc:'',nome:'',val:'',st:'*',emp:'*',cob:'*',fil:'*'};
 const semAc=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
 function passaColF(r){
   if(COLF.doc&&!semAc(r.doc).includes(semAc(COLF.doc)))return false;
@@ -873,16 +918,19 @@ function passaColF(r){
     else{const q=COLF.val.replace(/[^\d,]/g,'');if(q&&!brl(r.valor).replace(/\./g,'').includes(q))return false}}
   if(COLF.st!=='*'&&(r.st||'')!==COLF.st)return false;
   if(COLF.emp!=='*'&&(r.emp||'')!==COLF.emp)return false;
+  if(COLF.cob!=='*'&&(r.ci?r.ci.cob:'#')!==COLF.cob)return false;
+  if(COLF.fil!=='*'&&(r.ci?r.ci.filial:'#')!==COLF.fil)return false;
   return true}
 $('#fSt').innerHTML='<option value="*">Todos</option><option value="">Sem status</option>'+STATUS.filter(Boolean).map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
 $('#fEmp').innerHTML='<option value="*">Todas</option><option value="">Sem empresa</option>'+EMPRESAS.map(e=>`<option value="${e}">${e}</option>`).join('');
-function lerColF(){COLF.doc=$('#fDoc').value;COLF.nome=$('#fNome').value;COLF.val=$('#fVal').value;COLF.st=$('#fSt').value;COLF.emp=$('#fEmp').value;
-  const on=!!(COLF.doc||COLF.nome||COLF.val||COLF.st!=='*'||COLF.emp!=='*');$('#fLimpa').hidden=!on;
-  for(const [id,a] of [['#fDoc',COLF.doc],['#fNome',COLF.nome],['#fVal',COLF.val],['#fSt',COLF.st!=='*'],['#fEmp',COLF.emp!=='*']])$(id).classList.toggle('on',!!a);
+function lerColF(){COLF.doc=$('#fDoc').value;COLF.nome=$('#fNome').value;COLF.val=$('#fVal').value;COLF.st=$('#fSt').value;COLF.emp=$('#fEmp').value;COLF.cob=$('#fCob').value;COLF.fil=$('#fFil').value;
+  const on=!!(COLF.doc||COLF.nome||COLF.val||COLF.st!=='*'||COLF.emp!=='*'||COLF.cob!=='*'||COLF.fil!=='*');$('#fLimpa').hidden=!on;
+  for(const [id,a] of [['#fDoc',COLF.doc],['#fNome',COLF.nome],['#fVal',COLF.val],['#fSt',COLF.st!=='*'],['#fEmp',COLF.emp!=='*'],['#fCob',COLF.cob!=='*'],['#fFil',COLF.fil!=='*']])$(id).classList.toggle('on',!!a);
   renderDia()}
 for(const id of ['#fDoc','#fNome','#fVal'])$(id).addEventListener('input',lerColF);
-for(const id of ['#fSt','#fEmp'])$(id).addEventListener('change',e=>{e.stopPropagation();lerColF()});
-$('#fLimpa').onclick=()=>{$('#fDoc').value=$('#fNome').value=$('#fVal').value='';$('#fSt').value=$('#fEmp').value='*';lerColF()};
+for(const id of ['#fSt','#fEmp','#fCob','#fFil'])$(id).addEventListener('change',e=>{e.stopPropagation();lerColF()});
+$('#cobChips').addEventListener('click',e=>{const b=e.target.closest('[data-cob]');if(!b)return;const c=b.dataset.cob;$('#fCob').value=COLF.cob===c?'*':c;lerColF()});
+$('#fLimpa').onclick=()=>{$('#fDoc').value=$('#fNome').value=$('#fVal').value='';$('#fSt').value=$('#fEmp').value=$('#fCob').value=$('#fFil').value='*';lerColF()};
 // excluir em massa (pede confirmação no segundo clique)
 let delArm=null;
 $('#bulkDel').onclick=()=>{const b=$('#bulkDel'),n=MARC.size;if(!n)return;
@@ -989,6 +1037,17 @@ async function importar(files){
   let n=0,nr=0,manteve=0,warn=[],partesPl=[];
   for(const f of files){
     try{
+      if(/\.(xls|xlsx|xlsm|csv)$/i.test(f.name)&&window.XLSX){ // complemento: Documentos a Pagar por Vencimento (filial + operação de cobrança)
+        const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});let dp=null;
+        for(const sn of wb.SheetNames){dp=parseDocPagar(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}));if(dp)break}
+        if(dp){const por={};dp.forEach(e=>{(por[e.d]=por[e.d]||[]).push({doc:e.doc,nome:e.nome,filial:e.filial,serie:e.serie,ref:e.ref,cob:e.cob,valor:e.valor})});
+          for(const [d,L] of Object.entries(por)){S.comp[d]=L;delete COMPIX[d];
+            const its=(S.days[d]&&S.days[d].pagarItens)||null;
+            if(its&&its.length){const ok=its.filter(it=>{const c=compInfo(d,it);return c&&c.cob!=='?'}).length;partesPl.push(`${fmtD(d)}: Filial/Cobrança de ${L.length} títulos — cruzou ${ok} de ${its.length} do 184`+(ok<its.length?` (${its.length-ok} sem par, aparecem como “Não encontrado”)`:''))}
+            else partesPl.push(`${fmtD(d)}: Filial/Cobrança de ${L.length} títulos guardados — vão aparecer quando o 184 desse dia for importado`)}
+          const lim=new Date(dt(hojeISO())-60*864e5).toISOString().slice(0,10);for(const k of Object.keys(S.comp))if(k<lim)delete S.comp[k];
+          continue}
+      }
       if(/\.(xls|xlsx|xlsm|csv)$/i.test(f.name)&&window.XLSX){ // planilha do dia (data | DOC | FORNECEDOR | VALOR | EMPRESA | OBS)
         const wb=XLSX.read(new Uint8Array(await f.arrayBuffer()),{type:'array'});let pl=null;
         for(const sn of wb.SheetNames){pl=parsePlanilhaDia(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}),STATUS,EMPRESAS);if(pl)break}
@@ -1076,8 +1135,9 @@ function exportar(){
   EMPRESAS.forEach((e,i)=>p(XLSX.utils.encode_cell({r:0,c:4+i}),cell(e)));
   p('A2',cell('NUMERO DE DOCUMENTO'));p('B2',cell('FORNECEDORES'));
   'CEFGHIJ'.split('').forEach((c,ci)=>p(c+'2',{t:'n',f:`SUM(${c}3:${c}${Math.max(3,last)})`,v:c==='C'?sumv(rows):sumv(rows.filter(r=>r.emp===EMPRESAS[ci-1])),z:'#,##0.00'}));
-  rows.forEach((r,i)=>{const R=i+3;p('A'+R,cell(r.doc));p('B'+R,cell(r.tipo==='venc'?r.nome+' (venc. '+fmtD(r.orig)+')':r.nome));p('C'+R,cell(r.valor));if(r.st)p('D'+R,cell(r.st));const ei=EMPRESAS.indexOf(r.emp);if(ei>=0)p(XLSX.utils.encode_cell({r:R-1,c:4+ei}),cell(r.valor))});
-  D['!ref']='A1:J'+Math.max(2,last);D['!cols']=[{wch:20},{wch:52},{wch:15},{wch:22},...Array(6).fill({wch:12})];D['!autofilter']={ref:'A2:J2'};
+  rows.forEach((r,i)=>{const R=i+3;p('A'+R,cell(r.doc));p('B'+R,cell(r.tipo==='venc'?r.nome+' (venc. '+fmtD(r.orig)+')':r.nome));p('C'+R,cell(r.valor));if(r.st)p('D'+R,cell(r.st));const ei=EMPRESAS.indexOf(r.emp);if(ei>=0)p(XLSX.utils.encode_cell({r:R-1,c:4+ei}),cell(r.valor));if(r.ci){p('K'+R,cell(COBN[r.ci.cob]??r.ci.cob));if(r.ci.filial)p('L'+R,cell(r.ci.filial))}});
+  p('K2',cell('COBRANÇA'));p('L2',cell('FILIAL'));
+  D['!ref']='A1:L'+Math.max(2,last);D['!cols']=[{wch:20},{wch:52},{wch:15},{wch:22},...Array(6).fill({wch:12}),{wch:16},{wch:8}];D['!autofilter']={ref:'A2:L2'};
   XLSX.utils.book_append_sheet(wb,D,ddmm(d));
   const x=gd(d);const rec=(x.receberItens||[]).slice().sort((a,b)=>b.valor-a.valor);
   const rl=S.realiz[d]||[];
