@@ -774,7 +774,7 @@ function linhaCons(x){
   const dia=`<td title="${esc(og)}"><div class="dia"><b>${DOW[dt(x.d).getDay()]}</b><span class="dt">${fmtD(x.d).slice(0,5)}</span>${tag}</div>${feriado(x.d)?sub('Feriado: '+esc(feriado(x.d))):''}${sub(esc(ogS),'og')}</td>`;
   const an=+x.antec||0,rl=r2(x.rec-an);
   const rec=x.hist?(x.edit?inp('h1',rl,'A receber (já sem a antecipação)'):(x.rec?brl(rl):'')):(ab?inp('rec',rl,'A receber (valor final do dia, já sem a antecipação)')+sub(x.temR?'ERP '+brl(x.recErp):''):(x.temR?`<b>${brl(rl)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(r2(x.recErp-an))));
-  const bA=(S.bolAnt||{})[x.d];const bTit=bA?'Painel de Boletos (antecipados com vencimento neste dia): '+Object.entries(bA.b).map(([k,v])=>k+' R$ '+brl(v)).join(' · '):'';
+  const bA=(S.bolAnt||{})[x.d];const bTit=bA?'Painel de Boletos (antecipados que caem na conta neste dia, vencimento D-1 útil): '+Object.entries(bA.b).map(([k,v])=>k+' R$ '+brl(v)).join(' · '):'';
   const anC=(ed&&!isFds(x.d))?inp('antec',x.antec,'Antecipação (abate do a receber)','antec'+(x.antAuto?' auto':'')).replace('<input ',`<input title="${esc(x.antAuto?bTit+' — digite outro valor para trocar; apague para voltar ao automático':(bA?'Valor digitado. '+bTit+' — apague para voltar ao automático':''))}" `):(x.antec?`<span title="${esc(bTit)}">${brl(x.antec)}</span>`:'');
   const oR=x.hist?(x.edit?inp('h2',x.orcR,'Orçamento a receber'):(x.orcR?brl(x.orcR):'')):inp('r',x.orcR,'Orçamento a receber');
   const pagV=x.hist?x.pag:(x.pagOv?x.pagEf:r2(x.pag+(S.inclMan?x.man:0)));
@@ -785,6 +785,9 @@ function linhaCons(x){
   return `<tr class="${ed&&!x.hist?'click ':''}${cls} ${isFds(x.d)?'fds':''}" data-d="${x.d}">${dia}<td class="num ${x.ant<0?'neg':''}">${brl(x.ant)}</td><td class="num">${rec}</td><td class="num">${anC}</td><td class="num">${oR}</td><td class="num">${pag}</td><td class="num ${x.sim?'simc':''}">${simC}</td><td class="num">${oP}</td><td class="num ${x.saldo<0?'neg':''}"><b>${brl(x.saldo)}</b></td><td class="num">${lim}</td></tr>`;
 }
 // ===== Antecipações automáticas a partir do Painel de Boletos (Google Sheets) =====
+// regra do boleto: vencimento em dia não útil é pago no próximo dia útil, e o dinheiro cai no dia útil seguinte ao pagamento (D+1)
+// ex.: vence 16/12 (3ª) → cai 17/12; vence 18/12 (6ª) → cai 21/12 (2ª); vence sáb 19 ou dom 20 → paga 2ª 21 → cai 3ª 22/12
+const creditoBoleto=d=>nextUtil(isUtil(d)?d:nextUtil(d));
 function antecDia(d){if(S.antec&&d in S.antec)return +S.antec[d]||0;const b=S.bolAnt&&S.bolAnt[d];return b?+b.t||0:0}
 const BOL_ID='1y_l3kOngy5_zkkaoMrtwSzyRCcN91CGeNDscw99togA';
 // banco → colunas e regra de "antecipado" pelo produto/carteira/tipo
@@ -811,11 +814,12 @@ async function lerBoletos(manual){
       for(const r of j.table.rows){const cel=i=>r.c[i]?(r.c[i].f??r.c[i].v):null;
         const cat=iC>=0?nHead(cel(iC)).toUpperCase():'';if(!c.ant(cat))continue;
         const d=bolData(r.c[iD]?(typeof r.c[iD].f==='string'?r.c[iD].f:r.c[iD].v):null)||bolData(String(cel(iD)||''));const v=bolNum(r.c[iV]?r.c[iV].v:null);
-        if(!d||!v)continue;const e=effR(d);const o=novo[e]=novo[e]||{t:0,b:{}};o.t=r2(o.t+v);o.b[aba]=r2((o.b[aba]||0)+v);n++;tot+=v}
+        if(!d||!v)continue;const e=creditoBoleto(d);const o=novo[e]=novo[e]||{t:0,b:{}};o.t=r2(o.t+v);o.b[aba]=r2((o.b[aba]||0)+v);n++;tot+=v}
     }catch(err){falhas.push(aba)}
   }
   if(falhas.length===Object.keys(BOL_BANCOS).length){BOL_INFO={...BOL_INFO,erro:'Não consegui ler o Painel de Boletos agora.'};renderBol();if(manual)msg(BOL_INFO.erro,1);return}
   // dias que já passaram ficam como foram guardados (o boleto pago some da planilha); de hoje em diante usa a leitura nova
+  if(S.bolVer!==2){S.bolAnt={};S.bolVer=2} // datas recalculadas com a regra D+1
   const h=hojeISO(),antes=JSON.stringify(S.bolAnt||{});const fin={};
   for(const [d,o] of Object.entries(S.bolAnt||{}))if(d<h)fin[d]=o;
   for(const [d,o] of Object.entries(novo))if(d>=h||!(d in fin))fin[d]=o;
