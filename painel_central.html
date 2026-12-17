@@ -207,6 +207,9 @@ async function ensureLoaded(i){
     const l = document.getElementById("load"+i);
     if(l) l.style.display = "none";
   }, {once:true});
+  // Painel de Saldos: abre o arquivo publicado (mesmo endereço do MOV4), para usar o mesmo login
+  // e se atualizar sozinho quando o MOV4 grava. A cópia embutida (data:) não guarda login nem recebe avisos.
+  if(i===2){ ifr.src = "Painel_Saldos.html"; return; }
   try{ ifr.src = await decryptPanel(i); }catch(e){ loaded[i] = false; }
 }
 
