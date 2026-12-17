@@ -211,6 +211,8 @@ async function ensureLoaded(i){
   // Painel de Saldos: abre o arquivo publicado (mesmo endereço do MOV4), para usar o mesmo login
   // e se atualizar sozinho quando o MOV4 grava. A cópia embutida (data:) não guarda login nem recebe avisos.
   if(i===2){ ifr.src = "Painel_Saldos.html"; return; }
+  // Notas Fiscais: abre o arquivo publicado, que lê o painel de notas (Supabase) ao vivo com o mesmo login.
+  if(i===0){ ifr.src = "Acompanhamento_Notas_Ao_vivo.html"; return; }
   try{ ifr.src = await decryptPanel(i); }catch(e){ loaded[i] = false; }
 }
 

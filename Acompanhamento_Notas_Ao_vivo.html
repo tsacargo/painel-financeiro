@@ -229,6 +229,16 @@
   #backToTopBtn:hover{filter:brightness(1.08)}
   #backToTopBtn svg{width:20px;height:20px}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+  .pn-login{display:none;gap:8px;align-items:center;flex-wrap:wrap;width:100%}
+  .pn-login.on{display:flex}
+  .pn-login input{border:1px solid var(--line-strong);border-radius:8px;padding:7px 10px;font:inherit;font-size:13px;min-width:200px}
+  .pn-link{color:var(--primary);font-weight:600;text-decoration:none}
+  .pn-link:hover{text-decoration:underline}
+  a.nf-lk{color:inherit;text-decoration:none;border-bottom:1px dotted currentColor}
+  a.nf-lk:hover{color:var(--primary)}
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -246,7 +256,8 @@
       <div class="sub" id="subline">Conectando à planilha…</div>
     </div>
     <div class="controls">
-      <div class="ctrl"><label>Planilha</label>
+      <div class="ctrl"><label>&nbsp;</label><a class="btn pn-link" id="pnAbrir" href="https://tsacargo.github.io/painel-notas/" target="_blank" rel="noopener">Abrir painel de notas ↗</a></div>
+      <div class="ctrl"><label>Fonte</label>
         <select id="sourceSel"></select></div>
       <div class="ctrl"><label>Período</label>
         <select id="periodFilter"><option value="__all">Todos</option></select></div>
@@ -261,6 +272,13 @@
     <span class="pill load" id="pill"><span class="led"></span><span id="pillText">Conectando…</span></span>
     <span class="msg" id="connMsg">Buscando os dados da sua planilha do Google Sheets.</span>
     <button class="btn" id="refreshBtn"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>Atualizar agora</button>
+    <form class="pn-login" id="pnLogin">
+      <span style="font-size:13px;color:var(--muted)">Entre com o mesmo login do painel de notas:</span>
+      <input id="pnEmail" type="email" placeholder="e-mail" autocomplete="username">
+      <input id="pnSenha" type="password" placeholder="senha" autocomplete="current-password">
+      <button class="btn" type="submit">Entrar</button>
+      <span id="pnErro" style="color:#c5221f;font-size:13px"></span>
+    </form>
     <details class="src"><summary>⚙ Fontes de dados (adicionar outra planilha)</summary>
       <div class="srcpanel">
         <div class="srcbox">
@@ -367,14 +385,21 @@
 
 <script>
 // ─── Fontes: sua(s) planilha(s) ─────────────────────────────────────────────
+// fonte oficial: o painel de notas (Supabase). A planilha geral fica como opção.
+const PAINEL_SRC={name:"Painel de Notas (oficial)",type:"painel"};
+const PAINEL_NOTAS="https://tsacargo.github.io/painel-notas/";
 const DEFAULT_SOURCES=[
+  PAINEL_SRC,
   {name:"Notas Fiscais",type:"sheet",id:"1dUQOqPpL5LfmbcL4IcgQJeqI_YpJnSphHxa3AYS97oc",gid:"1492140466"}
 ];
 const STORE_KEY="nf_dashboard_sources_v1",ACTIVE_KEY="nf_dashboard_active_v1";
 function loadStore(){
   try{
     const raw=localStorage.getItem(STORE_KEY);
-    if(raw){const arr=JSON.parse(raw);if(Array.isArray(arr)&&arr.length)return arr;}
+    if(raw){const arr=JSON.parse(raw);if(Array.isArray(arr)&&arr.length){
+      // quem já usava só a planilha passa a ter o painel de notas como primeira fonte (e ativa, uma vez)
+      if(!arr.some(x=>x.type==="painel")){arr.unshift(PAINEL_SRC);try{localStorage.setItem("nf_dashboard_active_v1","0");}catch(e){}}
+      return arr;}}
   }catch(e){}
   return DEFAULT_SOURCES.slice();
 }
@@ -593,7 +618,63 @@ function jsonpGviz(id,gid){
   });
 }
 // tenta carregar uma fonte específica (planilha do Sheets ou URL direta); retorna linhas mapeadas ou []
+// ─── Painel de Notas (Supabase) ──────────────────────────────────────────────
+const PN_URL="https://dtddjmmgkrevyomsopwg.supabase.co", PN_KEY="sb_publishable_6A5N4wTAxmFKj5aHAIVRQA_J9C6Yar2";
+const pn=(window.supabase&&window.supabase.createClient)?window.supabase.createClient(PN_URL,PN_KEY):null;
+let pnCanal=null, pnTimer=null;
+function rodoparDaNota(n){
+  if(n.rodopar_manual_em)return"FINALIZADO";
+  if(n.rodopar_lancado)return(n.rodopar_chave&&!n.manifestada_em&&n.tipo!=="NFS")?n.rodopar_chave:"FINALIZADO";
+  if(n.status==="CANCELADA"||n.status==="CANCELAR")return"CANCELADA";
+  return"#N/A";
+}
+function mapPainelRows(rows){
+  const out=[];
+  for(const n of rows){
+    const status=(n.status||"").toUpperCase();
+    if(!status)continue;                      // igual à planilha: sem status não entra
+    const row={status,pedido:(n.possui_pedido||"").toUpperCase()||"*",rodopar:rodoparDaNota(n),
+      cc:n.centro_custo||"—",dep:n.departamento||"—",valor:Number(n.valor||0),num:n.numero||"",
+      forn:n.razao_social_emitente||"",data:n.data_emissao?parseDate(n.data_emissao):null,certaTxt:""};
+    row.prazoConf=conformidadePrazo(row);
+    out.push(row);
+  }
+  return out;
+}
+async function loadFromPainel(){
+  if(!pn)throw new Error("Não foi possível carregar a biblioteca do Supabase.");
+  const {data:{session}}=await pn.auth.getSession();
+  if(!session){document.getElementById("pnLogin").classList.add("on");throw new Error("login");}
+  document.getElementById("pnLogin").classList.remove("on");
+  const campos="id,numero,tipo,status,possui_pedido,centro_custo,departamento,valor,razao_social_emitente,data_emissao,rodopar_manual_em,rodopar_lancado,rodopar_chave,manifestada_em";
+  const rows=[];
+  for(let i=0;;i+=1000){
+    const {data,error}=await pn.from("nf_notas_v").select(campos).order("id").range(i,i+999);
+    if(error)throw error;
+    rows.push(...data);if(data.length<1000)break;
+  }
+  if(!rows.length)throw new Error("seu login não tem acesso às notas — peça ao admin para cadastrar o e-mail em Cadastros › Usuários do painel de notas");
+  if(!pnCanal){   // ao vivo: qualquer mudança no painel de notas atualiza aqui
+    pnCanal=pn.channel("fin_nf").on("postgres_changes",{event:"*",schema:"public",table:"nf_notas"},()=>{
+      clearTimeout(pnTimer);pnTimer=setTimeout(()=>{if((SOURCES[activeIdx]||{}).type==="painel")load();},3000);
+    }).subscribe();
+  }
+  return mapPainelRows(rows);
+}
+document.getElementById("pnLogin").addEventListener("submit",async ev=>{
+  ev.preventDefault();
+  const err=document.getElementById("pnErro");err.textContent="";
+  const {error}=await pn.auth.signInWithPassword({email:document.getElementById("pnEmail").value.trim(),password:document.getElementById("pnSenha").value});
+  if(error){err.textContent="E-mail ou senha incorretos.";return;}
+  document.getElementById("pnSenha").value="";load();
+});
+let pnErroMsg=null;
 async function loadFromSource(src){
+  pnErroMsg=null;
+  if(src.type==="painel"){
+    try{return await loadFromPainel();}
+    catch(e){pnErroMsg=e.message==="login"?"Faça login (abaixo) com o mesmo e-mail e senha do painel de notas.":("Erro ao ler o painel de notas: "+(e.message||e));return[];}
+  }
   if(src.type==="sheet"||(!src.type&&src.id)){
     try{
       const mapped=mapRows(gvizObjectToGrid(await jsonpGviz(src.id,src.gid)));
@@ -627,7 +708,7 @@ async function load(){
   const src=SOURCES[activeIdx]||SOURCES[0];
   const mapped=await loadFromSource(src);
   if(mapped.length){DATA=mapped;LIVE=true;setStatus("ok",null,src.name);render();btn.classList.remove("spin");return;}
-  DATA=SNAPSHOT.slice();LIVE=false;setStatus("fail",null,src.name);render();btn.classList.remove("spin");
+  DATA=SNAPSHOT.slice();LIVE=false;setStatus("fail",pnErroMsg,src.name);render();btn.classList.remove("spin");
 }
 
 // ─── Render ──────────────────────────────────────────────────────────────────
@@ -833,8 +914,9 @@ function renderAprovacao(D){
   }).join("");
 }
 function daysBetween(a,b){return Math.floor((b-a)/86400000);}
+const nfTag=d=>d.num?`<b><a class="nf-lk" href="${PAINEL_NOTAS}?busca=${encodeURIComponent(d.num)}" target="_blank" rel="noopener" title="Abrir no painel de notas">NF ${d.num}</a></b>`:"<b>Nota</b>";
 function alertItem(d,sev,badgeText,subExtra){
-  const tag=d.num?`<b>NF ${d.num}</b>`:"<b>Nota</b>";
+  const tag=nfTag(d);
   const forn=d.forn?`<span class="ai-forn" title="${d.forn}">${d.forn}</span>`:"";
   return `<div class="alert-item ${sev}">
     <div class="ai-main">${tag}${forn}</div>
@@ -956,7 +1038,7 @@ function renderPriorities(D){
     if(d.dias>=ALERT_CFG.stuckDays)why.push(`${d.dias} dias parada`);
     if(d.mult>=ALERT_CFG.outlierMult)why.push(`${d.mult.toFixed(1)}x a média`);
     if(!why.length)why.push(d.dias?`${d.dias} dia(s) parada`:"valor relevante");
-    const tag=d.num?`<b>NF ${d.num}</b>`:"<b>Nota</b>";
+    const tag=nfTag(d);
     const forn=d.forn?`<span class="ai-forn" title="${d.forn}">${d.forn}</span>`:"";
     return`<div class="prio-item ${i<3?"rk"+(i+1):""}">
       <div class="prio-rank">${i+1}</div>
