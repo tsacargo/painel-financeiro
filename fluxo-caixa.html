@@ -320,6 +320,7 @@ select.emp{font-weight:600}
 .cobchips{margin:4px 0 6px;align-items:center}.cobchips>.cap{margin-right:4px;border:0!important;background:none!important;box-shadow:none!important;padding:0 4px!important}#bulk[hidden],#cobChips[hidden]{display:none!important}#tPag tr.flt #fFil{min-width:76px}.fchip.cobchip.on{outline:2px solid #0147ff}
 select.emp.auto{border-style:dashed}
 input.o.auto{border-style:dashed!important;border-color:#46ac74!important}#bolInfo{margin-left:auto}
+#tCons small.sub.sreal{color:#2f8f5b;font-weight:600}#tCons small.sub.sreal.neg{color:var(--neg)}.fchip.sreal-chip{cursor:default;border-left:4px solid #46ac74}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -786,7 +787,7 @@ function linhaCons(x){
   const simC=(ed&&!isFds(x.d))?inp('sim',x.sim,'Simular não pagar (subtrai do a pagar)','sim')+(x.sim?sub('pagaria '+brl(r2(pagV-x.sim)),'okc'):''):'';
   const oP=x.hist?(x.edit?inp('h4',x.orcP,'Orçamento a pagar'):(x.orcP?brl(x.orcP):'')):inp('p',x.orcP,'Orçamento a pagar');
   const lim=ed?inp('lim',x.lim,'Limite cash (soma no saldo)','lim'):(x.lim?brl(x.lim):'');
-  return `<tr class="${ed&&!x.hist?'click ':''}${cls} ${isFds(x.d)?'fds':''}" data-d="${x.d}">${dia}<td class="num ${x.ant<0?'neg':''}">${brl(x.ant)}</td><td class="num">${rec}</td><td class="num">${anC}</td><td class="num">${oR}</td><td class="num">${pag}</td><td class="num ${x.sim?'simc':''}">${simC}</td><td class="num">${oP}</td><td class="num ${x.saldo<0?'neg':''}"><b>${brl(x.saldo)}</b></td><td class="num">${lim}</td></tr>`;
+  return `<tr class="${ed&&!x.hist?'click ':''}${cls} ${isFds(x.d)?'fds':''}" data-d="${x.d}">${dia}<td class="num ${x.ant<0?'neg':''}">${brl(x.ant)}</td><td class="num">${rec}</td><td class="num">${anC}</td><td class="num">${oR}</td><td class="num">${pag}</td><td class="num ${x.sim?'simc':''}">${simC}</td><td class="num">${oP}</td><td class="num ${x.saldo<0?'neg':''}"><b>${brl(x.saldo)}</b>${(()=>{const R=saldoReal(x);return R?`<small class="sub sreal ${R.v<0?'neg':''}" title="${esc(R.tit)}">realizado ${brl(R.v)}</small>`:''})()}</td><td class="num">${lim}</td></tr>`;
 }
 // ===== Antecipações automáticas a partir do Painel de Boletos (Google Sheets) =====
 // regra do boleto: vencimento em dia não útil é pago no próximo dia útil, e o dinheiro cai no dia útil seguinte ao pagamento (D+1)
@@ -834,6 +835,11 @@ async function lerBoletos(manual){
 }
 function renderBol(){const el=$('#bolInfo');if(!el)return;const q=BOL_INFO.quando;
   el.textContent=q?`Antecipações do Painel de Boletos: ${BOL_INFO.n} boletos · R$ ${brl(BOL_INFO.tot)} · lido às ${String(q.getHours()).padStart(2,'0')}:${String(q.getMinutes()).padStart(2,'0')}`+(BOL_INFO.erro?' · '+BOL_INFO.erro:''):(BOL_INFO.erro||'Lendo o Painel de Boletos…')}
+// saldo realizado: anterior + o que já caiu no banco − o que está com status PAGO (+ limite). Só para hoje e o dia aberto.
+function saldoReal(x){if(!x||x.hist||isFds(x.d))return null;if(x.d!==hojeISO()&&x.d!==editStart())return null;
+  const recReal=(S.recOv&&x.d in S.recOv)||x.temR?r2(x.rec):0;const pagos=r2(sumv(dayRows(x.d).filter(r=>r.st==='PAGO')));
+  const v=r2(x.ant+recReal-pagos+(x.lim||0));
+  return {v,pagos,recReal,tit:`Saldo realizado = anterior ${brl(x.ant)} + recebido no banco ${brl(recReal)} − pagos (status PAGO) ${brl(pagos)}`+(x.lim?` + limite ${brl(x.lim)}`:'')+`. O saldo previsto (${brl(x.saldo)}) continua considerando tudo o que vence no dia.`}}
 // o Consolidado sempre abre posicionado no dia aberto / hoje
 var FOCO_CONS=true;
 function focarHoje(){const tb=$('#tCons'),box=tb.closest('.scroll');if(!box||$('#p-cons').hidden)return false;
@@ -911,7 +917,8 @@ function renderDia(){
   const fimS=r=>r.src&&r.src!==d?`<span class="tag" style="margin-left:6px">vence ${DOW[dt(r.src).getDay()].slice(0,3).toLowerCase()} ${fmtD(r.src).slice(0,5)}</span>`:'';
   const bySt={};rows.forEach(r=>{const k=r.st||'Sem status';bySt[k]=r2((bySt[k]||0)+r.valor)});
   const fAt=(t,v)=>FILTRO&&FILTRO.t===t&&FILTRO.v===v?' on':'';
-  $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')+(()=>{const se=rows.filter(r=>!r.emp&&r.st!==NP);return se.length?`<button type="button" class="fchip semchip${fAt('emp','')}" data-ft="emp" data-fv="">Sem empresa: ${se.length} · R$ ${brl(sumv(se))}</button>`:''})()
+  const SR=saldoReal(serie().find(z=>z.d===d));
+  $('#sumDia').innerHTML=`<button type="button" class="fchip${FILTRO?'':' on'}" data-ft=""><b>Total a pagar: R$ ${brl(sumv(rows.filter(r=>r.st!==NP)))}</b></button>`+(SR?`<span class="fchip sreal-chip" title="${esc(SR.tit)}">Saldo realizado: <b class="${SR.v<0?'neg':''}">R$ ${brl(SR.v)}</b> <span class="cap">(pago R$ ${brl(SR.pagos)})</span></span>`:'')+Object.entries(bySt).map(([k,v])=>`<button type="button" class="fchip${fAt('st',k)}" data-ft="st" data-fv="${esc(k)}">${esc(k)}: R$ ${brl(v)}</button>`).join('')+EMPRESAS.map(e=>{const v=sumv(rows.filter(r=>r.emp===e&&r.st!==NP));return v?`<button type="button" class="fchip e-${e} empchip${fAt('emp',e)}" data-ft="emp" data-fv="${e}">${e}: R$ ${brl(v)}</button>`:''}).join('')+(()=>{const se=rows.filter(r=>!r.emp&&r.st!==NP);return se.length?`<button type="button" class="fchip semchip${fAt('emp','')}" data-ft="emp" data-fv="">Sem empresa: ${se.length} · R$ ${brl(sumv(se))}</button>`:''})()
     +(FILTRO?`<span class="fnote">Mostrando só ${FILTRO.t==='emp'?(FILTRO.v?'a empresa':'os títulos'):'o status'} <b>${FILTRO.t==='emp'&&!FILTRO.v?'sem empresa':esc(FILTRO.v)}</b> · clique em “Total a pagar” para ver tudo</span>`:'');
   if(FILTRO)rows=rows.filter(r=>FILTRO.t==='emp'?r.emp===FILTRO.v:(r.st||'Sem status')===FILTRO.v);
   {const all=dayRows(d).filter(r=>r.ci);const ord=(a,b)=>a.localeCompare(b,'pt',{numeric:true});
