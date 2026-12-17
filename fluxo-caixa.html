@@ -818,7 +818,7 @@ const COBN={'':'Sem operação','?':'Não encontrado'};
 // filiais do grupo → empresa (classificação automática quando o título não tem empresa escolhida)
 const FILIAIS={'100':['CARGO','69.151.595/0001-82'],'120':['CARGO','69.151.595/0002-63'],'125':['CARGO','69.151.595/0004-25'],'135':['CARGO','69.151.595/0005-06'],
   '200':['LOG','04.467.231/0001-60'],'235':['LOG','04.467.231/0002-41'],'260':['LOG','04.467.231/0003-22'],'270':['LOG','04.467.231/0005-94'],
-  '400':['VLL',''],'600':['ALLEANZA','20.094.881/0001-64'],'700':['SORELLE','39.816.394/0001-96']};
+  '400':['VLL',''],'500':['VH2L',''],'600':['ALLEANZA','20.094.881/0001-64'],'700':['SORELLE','39.816.394/0001-96']};
 const empFil=ci=>ci&&FILIAIS[ci.filial]?FILIAIS[ci.filial][0]:'';
 const filLab=f=>f?(FILIAIS[f]?`${f} · ${FILIAIS[f][0]}`:f):'';
 const cobTd=r=>{if(!r.ci)return '<td></td><td></td>';const c=r.ci.cob;
