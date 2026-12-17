@@ -315,6 +315,7 @@ select.emp{font-weight:600}
 .cob{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:700;white-space:nowrap;background:var(--hotsoft);color:var(--ink)}
 .cob-PIX{background:light-dark(#dcf5e7,#123524);color:light-dark(#166534,#7ee2a8)}.cob-BOLETO{background:light-dark(#e3ecff,#16285a);color:light-dark(#0137c4,#9db7ff)}.cob-DEPOSITO{background:light-dark(#efe7ff,#2c1d55);color:light-dark(#5b21b6,#c4b0ff)}.cob-CARTAO{background:light-dark(#fff1dc,#3d2a0c);color:light-dark(#9a5b00,#ffc66d)}.cob-sem{background:transparent;color:var(--mut);font-weight:500;border:1px dashed var(--line)}.cob-nf{background:light-dark(#fde8e8,#3a1515);color:var(--neg)}
 .cobchips{margin:4px 0 6px;align-items:center}.cobchips>.cap{margin-right:4px;border:0!important;background:none!important;box-shadow:none!important;padding:0 4px!important}#bulk[hidden],#cobChips[hidden]{display:none!important}#tPag tr.flt #fFil{min-width:76px}.fchip.cobchip.on{outline:2px solid #0147ff}
+select.emp.auto{border-style:dashed}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -814,13 +815,19 @@ function compInfo(d,it){const ix=compIdx(d);if(!ix)return null;const doc=String(
   if(!e)e=ix.L.find(e=>e.doc===doc&&nKey(e.nome)===n);
   return e?{cob:e.cob,filial:e.filial,ref:e.ref,vc:Math.abs(e.valor-it.valor)>0.005?e.valor:null}:{cob:'?',filial:''}}
 const COBN={'':'Sem operação','?':'Não encontrado'};
+// filiais do grupo → empresa (classificação automática quando o título não tem empresa escolhida)
+const FILIAIS={'100':['CARGO','69.151.595/0001-82'],'120':['CARGO','69.151.595/0002-63'],'125':['CARGO','69.151.595/0004-25'],'135':['CARGO','69.151.595/0005-06'],
+  '200':['LOG','04.467.231/0001-60'],'235':['LOG','04.467.231/0002-41'],'260':['LOG','04.467.231/0003-22'],'270':['LOG','04.467.231/0005-94'],
+  '600':['ALLEANZA','20.094.881/0001-64'],'700':['SORELLE','39.816.394/0001-96']};
+const empFil=ci=>ci&&FILIAIS[ci.filial]?FILIAIS[ci.filial][0]:'';
+const filLab=f=>f?(FILIAIS[f]?`${f} · ${FILIAIS[f][0]}`:f):'';
 const cobTd=r=>{if(!r.ci)return '<td></td><td></td>';const c=r.ci.cob;
-  return `<td><span class="cob cob-${c==='?'?'nf':c?nKey(c):'sem'}" title="${esc(r.ci.ref||'')}">${esc(COBN[c]??c)}</span>${r.ci.vc!=null?`<span class="dup">valor no relatório: ${brl(r.ci.vc)}</span>`:''}</td><td>${esc(r.ci.filial||'')}</td>`};
+  return `<td><span class="cob cob-${c==='?'?'nf':c?nKey(c):'sem'}" title="${esc(r.ci.ref||'')}">${esc(COBN[c]??c)}</span>${r.ci.vc!=null?`<span class="dup">valor no relatório: ${brl(r.ci.vc)}</span>`:''}</td><td title="${esc(FILIAIS[r.ci.filial]?FILIAIS[r.ci.filial][1]:'')}">${esc(filLab(r.ci.filial))}</td>`};
 function dayRows(d){
-  const x=gd(d);const erp=(x.pagarItens||[]).filter(it=>!S.excl[stKey(it.src,it)]).map(it=>({tipo:'erp',doc:it.doc,nome:fullName(it.nome),valor:it.valor,st:getSt(it.src,it),key:stKey(it.src,it),src:it.src,emp:S.emp[stKey(it.src,it)]||'',ci:compInfo(it.src,it)}));
+  const x=gd(d);const erp=(x.pagarItens||[]).filter(it=>!S.excl[stKey(it.src,it)]).map(it=>({tipo:'erp',doc:it.doc,nome:fullName(it.nome),valor:it.valor,st:getSt(it.src,it),key:stKey(it.src,it),src:it.src,ci:compInfo(it.src,it)})).map(r=>({...r,emp:S.emp[r.key]||empFil(r.ci),empAuto:!S.emp[r.key]&&!!empFil(r.ci)}));
   const mSrc=[...new Set([...x.srcs,d])];
   const man=mSrc.flatMap(s=>(S.manuais[s]||[]).map(m=>({...m,src:s}))).map(m=>({tipo:'man',src:m.src,doc:'SEM LANÇAMENTO',nome:m.nome,valor:m.valor,st:m.status||'',emp:m.emp||'',id:m.id,dup:(x.pagarItens||[]).find(it=>Math.abs(it.valor-m.valor)<0.01)}));
-  const ven=S.vencidos.filter(v=>v.prog&&eff(v.prog)===d&&!v.pago).map(v=>({tipo:'venc',doc:v.doc,nome:v.nome,valor:v.valor,st:'VENCIDO',vid:v.id,orig:v.venc,emp:v.emp||'',ci:compInfo(v.venc,v)}));
+  const ven=S.vencidos.filter(v=>v.prog&&eff(v.prog)===d&&!v.pago).map(v=>({tipo:'venc',doc:v.doc,nome:v.nome,valor:v.valor,st:'VENCIDO',vid:v.id,orig:v.venc,ci:compInfo(v.venc,v),emp0:v.emp||''})).map(r=>({...r,emp:r.emp0||empFil(r.ci),empAuto:!r.emp0&&!!empFil(r.ci)}));
   return [...erp,...man,...ven].sort((a,b)=>b.valor-a.valor);
 }
 // títulos marcados NÃO PAGAR vão para a aba Vencidos
@@ -830,7 +837,7 @@ function syncVenc(d,ref,row,st){
   if(st!==NP&&i>=0)S.vencidos.splice(i,1);
 }
 const empOpts=v=>['',...EMPRESAS].map(e=>`<option value="${e}" ${e===v?'selected':''}>${e||'—'}</option>`).join('');
-const empSel=r=>`<select class="emp" aria-label="Empresa">${empOpts(r.emp)}</select>`;
+const empSel=r=>`<select class="emp${r.empAuto?" auto":""}" aria-label="Empresa" ${r.empAuto?`title="Automático pela filial ${esc(r.ci.filial)} — escolha outra para trocar"`:""}>${empOpts(r.emp)}</select>`;
 const eCls=r=>r.emp?' e-'+r.emp:'';
 const refOf=r=>r.tipo==='venc'?'v:'+r.vid:r.tipo==='man'?'m:'+r.id:'k:'+r.key;
 let MARC=new Set(),MARC_DIA=null;
@@ -850,7 +857,7 @@ function renderDia(){
   {const all=dayRows(d).filter(r=>r.ci);const ord=(a,b)=>a.localeCompare(b,'pt',{numeric:true});
    const cobs=[...new Set(all.map(r=>r.ci.cob))].sort((a,b)=>(a===''||a==='?')-(b===''||b==='?')||ord(a,b)),fils=[...new Set(all.map(r=>r.ci.filial).filter(Boolean))].sort(ord);
    const setOpts=(el,vals,lab,cur)=>{const h='<option value="*">Todas</option>'+vals.map(v=>`<option value="${esc(v)}">${esc(lab(v))}</option>`).join('');if(el.dataset.h!==h){el.innerHTML=h;el.dataset.h=h;el.value=vals.includes(cur)?cur:'*'}};
-   setOpts($('#fCob'),cobs,v=>COBN[v]??v,COLF.cob);setOpts($('#fFil'),fils,v=>'Filial '+v,COLF.fil);
+   setOpts($('#fCob'),cobs,v=>COBN[v]??v,COLF.cob);setOpts($('#fFil'),fils,v=>'Filial '+filLab(v),COLF.fil);
    COLF.cob=$('#fCob').value;COLF.fil=$('#fFil').value;
    $('#cobChips').innerHTML=all.length?'<span class="cap">Cobrança:</span>'+cobs.map(c=>{const v=sumv(all.filter(r=>r.ci.cob===c&&r.st!==NP));return `<button type="button" class="fchip cobchip${COLF.cob===c?' on':''}" data-cob="${esc(c)}"><span class="cob cob-${c==='?'?'nf':c?nKey(c):'sem'}">${esc(COBN[c]??c)}</span> R$ ${brl(v)}</button>`}).join(''):'';
    $('#cobChips').hidden=!all.length}
@@ -1135,9 +1142,9 @@ function exportar(){
   EMPRESAS.forEach((e,i)=>p(XLSX.utils.encode_cell({r:0,c:4+i}),cell(e)));
   p('A2',cell('NUMERO DE DOCUMENTO'));p('B2',cell('FORNECEDORES'));
   'CEFGHIJ'.split('').forEach((c,ci)=>p(c+'2',{t:'n',f:`SUM(${c}3:${c}${Math.max(3,last)})`,v:c==='C'?sumv(rows):sumv(rows.filter(r=>r.emp===EMPRESAS[ci-1])),z:'#,##0.00'}));
-  rows.forEach((r,i)=>{const R=i+3;p('A'+R,cell(r.doc));p('B'+R,cell(r.tipo==='venc'?r.nome+' (venc. '+fmtD(r.orig)+')':r.nome));p('C'+R,cell(r.valor));if(r.st)p('D'+R,cell(r.st));const ei=EMPRESAS.indexOf(r.emp);if(ei>=0)p(XLSX.utils.encode_cell({r:R-1,c:4+ei}),cell(r.valor));if(r.ci){p('K'+R,cell(COBN[r.ci.cob]??r.ci.cob));if(r.ci.filial)p('L'+R,cell(r.ci.filial))}});
+  rows.forEach((r,i)=>{const R=i+3;p('A'+R,cell(r.doc));p('B'+R,cell(r.tipo==='venc'?r.nome+' (venc. '+fmtD(r.orig)+')':r.nome));p('C'+R,cell(r.valor));if(r.st)p('D'+R,cell(r.st));const ei=EMPRESAS.indexOf(r.emp);if(ei>=0)p(XLSX.utils.encode_cell({r:R-1,c:4+ei}),cell(r.valor));if(r.ci){p('K'+R,cell(COBN[r.ci.cob]??r.ci.cob));if(r.ci.filial)p('L'+R,cell(filLab(r.ci.filial)))}});
   p('K2',cell('COBRANÇA'));p('L2',cell('FILIAL'));
-  D['!ref']='A1:L'+Math.max(2,last);D['!cols']=[{wch:20},{wch:52},{wch:15},{wch:22},...Array(6).fill({wch:12}),{wch:16},{wch:8}];D['!autofilter']={ref:'A2:L2'};
+  D['!ref']='A1:L'+Math.max(2,last);D['!cols']=[{wch:20},{wch:52},{wch:15},{wch:22},...Array(6).fill({wch:12}),{wch:16},{wch:16}];D['!autofilter']={ref:'A2:L2'};
   XLSX.utils.book_append_sheet(wb,D,ddmm(d));
   const x=gd(d);const rec=(x.receberItens||[]).slice().sort((a,b)=>b.valor-a.valor);
   const rl=S.realiz[d]||[];
