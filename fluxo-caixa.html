@@ -701,7 +701,7 @@ function serie(){
     const orcR=o.r??x.orcR, orcP=o.p??r2((x.orcP||0)+(isFds(d)?0:(+S.reserva||0)));
     const man=sumv(x.srcs.flatMap(s=>S.manuais[s]||[]).concat(x.srcs.includes(d)?[]:(S.manuais[d]||[])));
     const rows=dayRows(d);
-    const exc=sumv((x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]));
+    const exc=sumv((x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]||foraSerie(it.src||x.d,it)));
     const npErp=sumv(rows.filter(r=>r.tipo==='erp'&&r.st===NP)),npMan=sumv(rows.filter(r=>r.tipo==='man'&&r.st===NP));
     const nao=r2(npErp+(S.inclMan?npMan:0));
     const venc=sumv(rows.filter(r=>r.tipo==='venc'));
@@ -879,8 +879,11 @@ function compIdx(d){const L=(S.comp||{})[d];if(!L)return null;if(COMPIX[d]&&COMP
 function compInfo(d,it){const ix=compIdx(d);if(!ix)return null;const doc=String(it.doc||'').trim(),n=nKey(it.nome);
   const c=ix.by[doc+'|'+Math.round(it.valor*100)]||[];let e=c.length>1?(c.find(e=>nKey(e.nome)===n)||c[0]):c[0];
   if(!e)e=ix.L.find(e=>e.doc===doc&&nKey(e.nome)===n);
-  return e?{cob:e.cob,filial:e.filial,ref:e.ref,vc:Math.abs(e.valor-it.valor)>0.005?e.valor:null}:{cob:'?',filial:''}}
+  return e?{cob:e.cob,filial:e.filial,serie:e.serie||'',ref:e.ref,vc:Math.abs(e.valor-it.valor)>0.005?e.valor:null}:{cob:'?',filial:''}}
 const COBN={'':'Sem operação','?':'Não encontrado'};
+// séries que ficam sempre fora do fluxo (não entram no a pagar nem no Movimento do dia)
+const SERIES_FORA=['CPZ'];
+const foraSerie=(src,it)=>{const c=compInfo(src,it);return !!(c&&SERIES_FORA.includes(String(c.serie||'').toUpperCase()))};
 // filiais do grupo → empresa (classificação automática quando o título não tem empresa escolhida)
 const FILIAIS={'100':['CARGO','69.151.595/0001-82'],'120':['CARGO','69.151.595/0002-63'],'125':['CARGO','69.151.595/0004-25'],'135':['CARGO','69.151.595/0005-06'],
   '200':['LOG','04.467.231/0001-60'],'235':['LOG','04.467.231/0002-41'],'260':['LOG','04.467.231/0003-22'],'270':['LOG','04.467.231/0005-94'],
@@ -890,7 +893,7 @@ const filLab=f=>f?(FILIAIS[f]?`${f} · ${FILIAIS[f][0]}`:f):'';
 const cobTd=r=>{if(!r.ci)return '<td></td><td></td>';const c=r.ci.cob;
   return `<td><span class="cob cob-${c==='?'?'nf':c?nKey(c):'sem'}" title="${esc(r.ci.ref||'')}">${esc(COBN[c]??c)}</span>${r.ci.vc!=null?`<span class="dup">valor no relatório: ${brl(r.ci.vc)}</span>`:''}</td><td title="${esc(FILIAIS[r.ci.filial]?FILIAIS[r.ci.filial][1]:'')}">${esc(filLab(r.ci.filial))}</td>`};
 function dayRows(d){
-  const x=gd(d);const erp=(x.pagarItens||[]).filter(it=>!S.excl[stKey(it.src,it)]).map(it=>({tipo:'erp',doc:it.doc,nome:fullName(it.nome),valor:it.valor,st:getSt(it.src,it),key:stKey(it.src,it),src:it.src,ci:compInfo(it.src,it)})).map(r=>({...r,emp:S.emp[r.key]||empFil(r.ci),empAuto:!S.emp[r.key]&&!!empFil(r.ci)}));
+  const x=gd(d);const erp=(x.pagarItens||[]).filter(it=>!S.excl[stKey(it.src,it)]&&!foraSerie(it.src,it)).map(it=>({tipo:'erp',doc:it.doc,nome:fullName(it.nome),valor:it.valor,st:getSt(it.src,it),key:stKey(it.src,it),src:it.src,ci:compInfo(it.src,it)})).map(r=>({...r,emp:S.emp[r.key]||empFil(r.ci),empAuto:!S.emp[r.key]&&!!empFil(r.ci)}));
   const mSrc=[...new Set([...x.srcs,d])];
   const man=mSrc.flatMap(s=>(S.manuais[s]||[]).map(m=>({...m,src:s}))).map(m=>({tipo:'man',src:m.src,doc:'SEM LANÇAMENTO',nome:m.nome,valor:m.valor,st:m.status||'',emp:m.emp||'',id:m.id,dup:(x.pagarItens||[]).find(it=>Math.abs(it.valor-m.valor)<0.01)}));
   const ven=S.vencidos.filter(v=>v.prog&&eff(v.prog)===d&&!v.pago).map(v=>({tipo:'venc',doc:v.doc,nome:v.nome,valor:v.valor,st:'VENCIDO',vid:v.id,orig:v.venc,ci:compInfo(v.venc,v),emp0:v.emp||''})).map(r=>({...r,emp:r.emp0||empFil(r.ci),empAuto:!r.emp0&&!!empFil(r.ci)}));
@@ -939,9 +942,10 @@ function renderDia(){
   $('#recInfo').textContent=rl.length?`Total que caiu: R$ ${brl(tot)} — é este valor que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}; diferença R$ ${brl(r2(tot-x.receber))}).`:`Nada lançado ainda: o saldo do dia está usando a previsão do ERP (R$ ${brl(x.receber)}). Lance o que caiu em cada conta.`;
   renderProv(d);atualizaBulk();
   $('#tRl tbody').innerHTML=rl.map(r=>`<tr data-r="${esc(r.id)}"><td>${esc(r.conta||'—')}</td><td class="num">${brl(r.valor)}</td><td style="width:1%"><button class="x">Remover</button></td></tr>`).join('');
-  const ex=(x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]);
-  $('#exDet').hidden=!ex.length;$('#exSum').textContent=`Excluídos do dia — ${ex.length} documento(s) · R$ ${brl(sumv(ex))}`;
-  $('#tExc tbody').innerHTML=ex.map(it=>`<tr data-k="${esc(stKey(it.src,it))}"><td>${esc(it.doc)}</td><td>${esc(fullName(it.nome))}</td><td class="num">${brl(it.valor)}</td><td><button class="ok">Restaurar</button></td></tr>`).join('');
+  const ex=(x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]&&!foraSerie(it.src,it));const exS=(x.pagarItens||[]).filter(it=>foraSerie(it.src,it));
+  $('#exDet').hidden=!ex.length&&!exS.length;$('#exSum').textContent=`Excluídos do dia — ${ex.length+exS.length} documento(s) · R$ ${brl(sumv(ex)+sumv(exS))}`+(exS.length?` (série ${SERIES_FORA.join('/')}: ${exS.length} · R$ ${brl(sumv(exS))})`:'');
+  $('#tExc tbody').innerHTML=ex.map(it=>`<tr data-k="${esc(stKey(it.src,it))}"><td>${esc(it.doc)}</td><td>${esc(fullName(it.nome))}</td><td class="num">${brl(it.valor)}</td><td><button class="ok">Restaurar</button></td></tr>`).join('')
+    +exS.map(it=>`<tr><td>${esc(it.doc)}</td><td>${esc(fullName(it.nome))}</td><td class="num">${brl(it.valor)}</td><td><span class="cap">Série ${esc(compInfo(it.src,it).serie)} · sempre fora</span></td></tr>`).join('');
   const rec=(x.receberItens||[]).slice().sort((a,b)=>b.valor-a.valor);
   $('#recSum').textContent=`A receber — ${rec.length} títulos · R$ ${brl(x.receber)}`;
   $('#tRec tbody').innerHTML=rec.map(r=>`<tr><td>${esc(r.doc)}</td><td>${esc(fullName(r.nome))}${fimS(r)}</td><td class="num">${brl(r.valor)}</td></tr>`).join('')||'<tr><td colspan="3">Sem detalhe para este dia.</td></tr>';
