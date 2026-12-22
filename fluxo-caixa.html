@@ -330,8 +330,10 @@ input.o.auto{border-style:dashed!important;border-color:#46ac74!important}#bolIn
     <p id="lMsg">Entre com o mesmo e-mail e senha do MOV4.</p>
     <label>E-mail<input type="email" id="lEmail" autocomplete="username" required></label>
     <label id="lSenhaL">Senha<input type="password" id="lSenha" autocomplete="current-password" required></label>
+    <label id="lSenha2L" hidden>Confirme a senha<input type="password" id="lSenha2" autocomplete="new-password"></label>
     <button class="btn pri" type="submit" id="lBtn">Entrar</button>
     <button class="lnk" type="button" id="lEsq">Esqueci minha senha</button>
+    <button class="lnk" type="button" id="lCad">Primeiro acesso? Criar minha senha</button>
     <p id="lErr" role="alert"></p>
     <div id="lPrim" hidden><p><b>Primeiro acesso:</b> ainda não há dados na nuvem. Envie o backup (.json) baixado em “Ajustes e backup” da versão que você já usa — assim seus lançamentos, status e vencidos vêm junto.</p>
       <input type="file" id="lBk" accept=".json,application/json"></div>
@@ -1275,9 +1277,27 @@ else (async()=>{
     }catch(e){$('#lErr').textContent='Erro ao carregar: '+(e.message||e)}
   };
   sb.auth.onAuthStateChange((ev)=>{if(ev==='PASSWORD_RECOVERY'){recuperando=true;L.hidden=false;$('#lMsg').textContent='Digite sua nova senha.';$('#lEmail').closest('label').hidden=true;$('#lEmail').required=false;$('#lSenha').autocomplete='new-password';$('#lBtn').textContent='Salvar nova senha';$('#lEsq').hidden=true}});
+  // primeiro acesso: quem está na lista de acesso cria a própria senha
+  let cadastrando=false;
+  const modoCad=on=>{cadastrando=on;$('#lSenha2L').hidden=!on;$('#lSenha2').required=on;$('#lEsq').hidden=on;$('#lErr').textContent='';
+    $('#lSenha').autocomplete=on?'new-password':'current-password';$('#lBtn').textContent=on?'Criar senha e entrar':'Entrar';
+    $('#lCad').textContent=on?'Já tenho senha — voltar para entrar':'Primeiro acesso? Criar minha senha';
+    $('#lMsg').textContent=on?'Digite seu e-mail da TSA e crie uma senha (mínimo de 8 caracteres). O acesso precisa ter sido liberado pelo Henrique.':'Entre com o mesmo e-mail e senha do MOV4.'};
+  $('#lCad').addEventListener('click',()=>modoCad(!cadastrando));
+  async function criarConta(){const em=$('#lEmail').value.trim().toLowerCase(),pw=$('#lSenha').value;
+    if(pw.length<8)throw new Error('A senha precisa ter pelo menos 8 caracteres.');
+    if(pw!==$('#lSenha2').value)throw new Error('As duas senhas não são iguais.');
+    const {data:ok,error:e1}=await sb.rpc('fluxo_pode_cadastrar',{p_email:em});if(e1)throw e1;
+    if(!ok)throw new Error('Este e-mail ainda não tem acesso liberado. Peça ao Henrique para liberar.');
+    const {data,error}=await sb.auth.signUp({email:em,password:pw,options:{emailRedirectTo:location.href.split('#')[0]}});
+    if(error){if(/already|registered/i.test(error.message))throw new Error('Este e-mail já tem senha. Use “Entrar” ou “Esqueci minha senha”.');if(/not allowed|disabled/i.test(error.message))throw new Error('O cadastro pela tela está desligado no Supabase. Peça ao Henrique para criar seu login.');throw error}
+    if(data&&data.session){modoCad(false);await entrar();return}
+    if(data&&data.user&&Array.isArray(data.user.identities)&&!data.user.identities.length)throw new Error('Este e-mail já tem senha. Use “Entrar” ou “Esqueci minha senha”.');
+    modoCad(false);$('#lErr').textContent='Senha criada! Enviamos um link de confirmação para o seu e-mail. Clique nele e depois entre aqui com o e-mail e a senha.'}
   $('#fLogin').addEventListener('submit',async e=>{e.preventDefault();$('#lErr').textContent='';$('#lBtn').disabled=true;
     try{
-      if(recuperando){const {error}=await sb.auth.updateUser({password:$('#lSenha').value});if(error)throw error;recuperando=false;$('#lEmail').closest('label').hidden=false;$('#lEsq').hidden=false;$('#lBtn').textContent='Entrar';await entrar()}
+      if(cadastrando){await criarConta()}
+      else if(recuperando){const {error}=await sb.auth.updateUser({password:$('#lSenha').value});if(error)throw error;recuperando=false;$('#lEmail').closest('label').hidden=false;$('#lEsq').hidden=false;$('#lBtn').textContent='Entrar';await entrar()}
       else{const {error}=await sb.auth.signInWithPassword({email:$('#lEmail').value.trim(),password:$('#lSenha').value});if(error)throw error;await entrar()}
     }catch(err){$('#lErr').textContent=/Invalid login/i.test(err.message||'')?'E-mail ou senha incorretos.':(err.message||String(err))}
     $('#lBtn').disabled=false});
