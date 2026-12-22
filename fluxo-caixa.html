@@ -800,7 +800,7 @@ const BOL_ID='1y_l3kOngy5_zkkaoMrtwSzyRCcN91CGeNDscw99togA';
 // banco → colunas e regra de "antecipado" pelo produto/carteira/tipo
 const BOL_BANCOS={
   DAYCOVAL:{data:['vencimento'],valor:['valor'],cat:['nomedoproduto'],ant:c=>/CESS/.test(c)},
-  SOFISA:{data:['datadevencimento'],valor:['valordotitulo'],cat:['numerodaoperacao'],ant:c=>/VINCUL/.test(c)},
+  // SOFISA não é antecipação: fica de fora
   ORIGINAL:{data:['vencimento'],valor:['saldodevedor','valor'],cat:['tipo'],ant:c=>/ANTECIP/.test(c)},
   INTER:{data:['vencto'],valor:['total','valor'],cat:['tipo'],ant:c=>true},
   AR3:{data:['vencimento'],valor:['valor'],cat:['carteira'],ant:c=>true}};
@@ -826,7 +826,8 @@ async function lerBoletos(manual){
   }
   if(falhas.length===Object.keys(BOL_BANCOS).length){BOL_INFO={...BOL_INFO,erro:'Não consegui ler o Painel de Boletos agora.'};renderBol();if(manual)msg(BOL_INFO.erro,1);return}
   // dias que já passaram ficam como foram guardados (o boleto pago some da planilha); de hoje em diante usa a leitura nova
-  if(S.bolVer!==2){S.bolAnt={};S.bolVer=2} // datas recalculadas com a regra D+1
+  if(S.bolVer!==2&&S.bolVer!==3){S.bolAnt={};S.bolVer=2} // datas recalculadas com a regra D+1
+  if(S.bolVer===2){for(const [d,o] of Object.entries(S.bolAnt||{})){if(o.b&&o.b.SOFISA!=null){delete o.b.SOFISA;o.t=r2(Object.values(o.b).reduce((a,v)=>a+v,0));if(!o.t)delete S.bolAnt[d]}}S.bolVer=3} // tira o SOFISA dos dias já guardados
   const h=hojeISO(),antes=JSON.stringify(S.bolAnt||{});const fin={};
   for(const [d,o] of Object.entries(S.bolAnt||{}))if(d<h)fin[d]=o;
   for(const [d,o] of Object.entries(novo))if(d>=h||!(d in fin))fin[d]=o;
