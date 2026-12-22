@@ -144,6 +144,17 @@ details{margin-top:12px}summary{cursor:pointer;font-weight:600}
       </form>
       <div class="scroll"><table id="tRl"><tbody></tbody></table></div>
     </div>
+    <div class="recbox orcrbox">
+      <h2 style="margin-top:0">Orçamento a receber do dia</h2>
+      <p class="cap" style="margin:0 0 10px" id="orInfo"></p>
+      <form class="row" id="fOr">
+        <input id="oDesc" placeholder="Descrição (cliente, operação…)" style="flex:2 1 220px">
+        <input id="oVal" placeholder="Valor" inputmode="decimal" required style="flex:1 1 140px">
+        <select id="oOk" aria-label="Recebe no dia?" style="flex:0 0 200px"><option value="1">Recebe no dia</option><option value="0">Não recebe no dia</option></select>
+        <button class="btn pri" type="submit">Lançar</button>
+      </form>
+      <div class="scroll"><table id="tOr"><tbody></tbody></table></div>
+    </div>
     <div class="recbox provbox" id="provBox" hidden>
       <h2 style="margin-top:0">Previsões do 184 (orçamento a pagar)</h2>
       <p class="cap" style="margin:0 0 10px" id="provInfo"></p>
@@ -321,6 +332,7 @@ select.emp{font-weight:600}
 select.emp.auto{border-style:dashed}
 input.o.auto{border-style:dashed!important;border-color:#46ac74!important}#bolInfo{margin-left:auto}
 #tCons small.sub.sreal{color:#2f8f5b;font-weight:600}#tCons small.sub.sreal.neg{color:var(--neg)}.fchip.sreal-chip{cursor:default;border-left:4px solid #46ac74}
+.recbox.orcrbox{border-left-color:#0147ff}#tOr tr.orno td:first-child,#tOr tr.orno td.num{text-decoration:line-through;opacity:.6}
 </style>
 <div id="login" hidden>
   <form id="fLogin" class="lcard">
@@ -590,7 +602,7 @@ function normaliza(){
 if(!S||!S.days)S=blank();
 if(!S.antOv)S.antOv={};
 if(!S.provOk)S.provOk={};
-if(!S.comp)S.comp={};
+if(!S.comp)S.comp={};if(!S.orcRl)S.orcRl={};
 // limpeza: dia importado só com totais (sem títulos) fica como resumo; remove linha "Total Geral" lida como título
 for(const x of Object.values(S.days||{})){if(!x)continue;
   for(const f of ['pagarItens','receberItens'])if(Array.isArray(x[f]))x[f]=x[f].filter(it=>!/^\s*total/i.test(String(it.doc||'')));
@@ -700,7 +712,7 @@ function serie(){
       const ant=d in S.antOv?S.antOv[d]:(prev??a);const sim=ed?(+S.simP[d]||0):0;const lim=ed?(d in S.lim?S.lim[d]:(lm||0)):(lm||0);const saldo=r2(ant+rc-antec+oR-pg+sim-oP+lim);
       out.push({d,hist:true,edit:ed,reab,antec,sim,ant:r2(ant),antProprio:ed&&d in S.antOv,rec:rc,recErp:rc,temR:false,orcR:oR,pag:pg,exc:0,man:0,nao:0,venc:0,orcP:oP,saldo,lim,limProprio:ed&&d in S.lim,disp:saldo,origem:S.histOrig?.[d]||'Histórico (planilha)'});prev=saldo;continue}
     const x=gd(d);const o=S.orc[d]||{};
-    const orcR=o.r??x.orcR, orcP=o.p??r2((x.orcP||0)+(isFds(d)?0:(+S.reserva||0)));
+    const orl=(S.orcRl||{})[d]||[];const orcRDet=orl.length&&o.r==null;const orcR=o.r??(orl.length?r2(sumv(orl.filter(i=>i.ok!==false))):x.orcR), orcP=o.p??r2((x.orcP||0)+(isFds(d)?0:(+S.reserva||0)));
     const man=sumv(x.srcs.flatMap(s=>S.manuais[s]||[]).concat(x.srcs.includes(d)?[]:(S.manuais[d]||[])));
     const rows=dayRows(d);
     const exc=sumv((x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]||foraSerie(it.src||x.d,it)));
@@ -713,7 +725,7 @@ function serie(){
     const antec=antecDia(d);const antAuto=!(d in S.antec)&&!!(S.bolAnt&&S.bolAnt[d]);const sim=+S.simP[d]||0;
     const pOv=d in S.pagOv;const pagEf=pOv?S.pagOv[d]:r2(x.pagar-exc+(S.inclMan?man:0)-nao+venc);
     const saldo=r2(ant+recEf-antec+sim+orcR-pagEf-orcP+lim);
-    out.push({d,pagOv:pOv,pagEf,antec,antAuto,sim,ant:r2(ant),antProprio:d in S.antOv,recOv:ov,rec:recEf,recErp:x.receber,temR,orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:saldo,origem:x.origem});prev=saldo;limPrev=lim;
+    out.push({d,pagOv:pOv,pagEf,antec,antAuto,sim,ant:r2(ant),antProprio:d in S.antOv,recOv:ov,rec:recEf,recErp:x.receber,temR,orcR,orcRDet,orcRErp:x.orcR,pag:r2(x.pagar-exc),exc,man,nao,venc,orcP,saldo,lim,limProprio:d in S.lim,disp:saldo,origem:x.origem});prev=saldo;limPrev=lim;
   }
   return out;
 }
@@ -783,7 +795,7 @@ function linhaCons(x){
   const rec=x.hist?(x.edit?inp('h1',rl,'A receber (já sem a antecipação)'):(x.rec?brl(rl):'')):(ab?inp('rec',rl,'A receber (valor final do dia, já sem a antecipação)')+sub(x.temR?'ERP '+brl(x.recErp):''):(x.temR?`<b>${brl(rl)}</b>${sub('banco · ERP '+brl(x.recErp))}`:brl(r2(x.recErp-an))));
   const bA=(S.bolAnt||{})[x.d];const bTit=bA?'Painel de Boletos (antecipados que caem na conta neste dia, vencimento D-1 útil): '+Object.entries(bA.b).map(([k,v])=>k+' R$ '+brl(v)).join(' · '):'';
   const anC=(ed&&!isFds(x.d))?inp('antec',x.antec,'Antecipação (abate do a receber)','antec'+(x.antAuto?' auto':'')).replace('<input ',`<input title="${esc(x.antAuto?bTit+' — digite outro valor para trocar; apague para voltar ao automático':(bA?'Valor digitado. '+bTit+' — apague para voltar ao automático':''))}" `):(x.antec?`<span title="${esc(bTit)}">${brl(x.antec)}</span>`:'');
-  const oR=x.hist?(x.edit?inp('h2',x.orcR,'Orçamento a receber'):(x.orcR?brl(x.orcR):'')):inp('r',x.orcR,'Orçamento a receber');
+  const oR=x.hist?(x.edit?inp('h2',x.orcR,'Orçamento a receber'):(x.orcR?brl(x.orcR):'')):inp('r',x.orcR,'Orçamento a receber')+(x.orcRDet?sub('detalhado · ERP '+brl(x.orcRErp)):'');
   const pagV=x.hist?x.pag:(x.pagOv?x.pagEf:r2(x.pag+(S.inclMan?x.man:0)));
   const pag=x.hist&&x.edit?inp('h3',x.pag,'A pagar'):(ab&&!x.hist)?inp('pagx',x.pagEf,'A pagar (valor final do dia)')+sub(x.pagOv?'calculado '+brl(r2(x.pag+(S.inclMan?x.man:0)-x.nao+x.venc)):''):`<b>${pagV||!x.hist?brl(pagV):''}</b>${sub(x.nao?'não pagar −'+brl(x.nao):'','neg')}${sub(x.venc?'vencidos +'+brl(x.venc):'')}`;
   const simC=(ed&&!isFds(x.d))?inp('sim',x.sim,'Simular não pagar (subtrai do a pagar)','sim')+(x.sim?sub('pagaria '+brl(r2(pagV-x.sim)),'okc'):''):'';
@@ -864,6 +876,7 @@ $('#tCons').addEventListener('change',e=>{const i=e.target.closest('input.o');if
   if(i.dataset.k==='rec'){if(i.value.trim()==='')delete S.recOv[d];else S.recOv[d]=r2(pnum(i.value)+antD(d));save();render();return}
   if(i.dataset.k==='ant'){if(i.value.trim()==='')delete S.antOv[d];else S.antOv[d]=pnum(i.value);save();render();return}
   if(i.dataset.k==='lim'){if(i.value.trim()==='')delete S.lim[d];else S.lim[d]=pnum(i.value);save();render();return}
+  if(i.dataset.k==='r'&&i.value.trim()===''){if(S.orc[d]){delete S.orc[d].r;if(!Object.keys(S.orc[d]).length)delete S.orc[d]}save();render();return}
   S.orc[d]=S.orc[d]||{};S.orc[d][i.dataset.k]=pnum(i.value);save();render()});
 function fecharReaberto(d){
   const x=serie().find(y=>y.d===d);if(!x||!S.hist[d])return;
@@ -943,6 +956,11 @@ function renderDia(){
   const rl=S.realiz[d]||[];const tot=sumv(rl);
   if(d in (S.recOv||{})){$('#recInfo').textContent=`Valor digitado no Consolidado: R$ ${brl(S.recOv[d])} — é este que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}). Apague o campo no Consolidado para voltar a usar os lançamentos abaixo.`}else
   $('#recInfo').textContent=rl.length?`Total que caiu: R$ ${brl(tot)} — é este valor que entra no saldo do dia (o ERP previa R$ ${brl(x.receber)}; diferença R$ ${brl(r2(tot-x.receber))}).`:`Nada lançado ainda: o saldo do dia está usando a previsão do ERP (R$ ${brl(x.receber)}). Lance o que caiu em cada conta.`;
+  {const ol=S.orcRl[d]||[];const sim=ol.filter(i=>i.ok!==false),nao=ol.filter(i=>i.ok===false);const ov=S.orc[d]&&S.orc[d].r!=null;
+   $('#orInfo').textContent=ov?`Valor digitado no Consolidado: R$ ${brl(S.orc[d].r)} — é este que entra no saldo. Lançar um item abaixo passa a usar o detalhamento.`
+     :ol.length?`Entra no Consolidado: R$ ${brl(sumv(sim))} (${sim.length} que recebe no dia)`+(nao.length?` · fora: ${nao.length} que não recebe (R$ ${brl(sumv(nao))})`:'')+` · o ERP previa R$ ${brl(x.orcR)}.`
+     :`Nada detalhado: o Consolidado usa o orçamento do ERP (R$ ${brl(x.orcR)}). Lance o que pode ou não receber no dia.`;
+   $('#tOr tbody').innerHTML=ol.map(i=>`<tr data-o="${esc(i.id)}" class="${i.ok===false?'orno':''}"><td>${esc(i.desc||'—')}</td><td class="num">${brl(i.valor)}</td><td style="width:1%;white-space:nowrap"><button class="btn sm" data-ot="1" type="button">${i.ok===false?'Não recebe — mudar':'Recebe — mudar'}</button></td><td style="width:1%"><button class="x" data-orm="1" type="button">Remover</button></td></tr>`).join('')}
   renderProv(d);atualizaBulk();
   $('#tRl tbody').innerHTML=rl.map(r=>`<tr data-r="${esc(r.id)}"><td>${esc(r.conta||'—')}</td><td class="num">${brl(r.valor)}</td><td style="width:1%"><button class="x">Remover</button></td></tr>`).join('');
   const ex=(x.pagarItens||[]).filter(it=>S.excl[stKey(it.src,it)]&&!foraSerie(it.src,it));const exS=(x.pagarItens||[]).filter(it=>foraSerie(it.src,it));
@@ -953,6 +971,12 @@ function renderDia(){
   $('#recSum').textContent=`A receber — ${rec.length} títulos · R$ ${brl(x.receber)}`;
   $('#tRec tbody').innerHTML=rec.map(r=>`<tr><td>${esc(r.doc)}</td><td>${esc(fullName(r.nome))}${fimS(r)}</td><td class="num">${brl(r.valor)}</td></tr>`).join('')||'<tr><td colspan="3">Sem detalhe para este dia.</td></tr>';
 }
+$('#fOr').addEventListener('submit',e=>{e.preventDefault();const v=pnum($('#oVal').value);if(!v||!S.sel)return;const d=S.sel;
+  if(S.orc[d]&&S.orc[d].r!=null){delete S.orc[d].r;if(!Object.keys(S.orc[d]).length)delete S.orc[d]}
+  (S.orcRl[d]=S.orcRl[d]||[]).push({id:uid(),desc:$('#oDesc').value.trim(),valor:Math.abs(v),ok:$('#oOk').value==='1'});$('#oVal').value='';$('#oOk').value='1';$('#oDesc').value='';save();render();$('#oDesc').focus()});
+$('#tOr').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=S.sel,id=b.closest('tr').dataset.o;const L=S.orcRl[d]||[];
+  if(b.dataset.orm){S.orcRl[d]=L.filter(i=>i.id!==id);if(!S.orcRl[d].length)delete S.orcRl[d]}else{const i=L.find(i=>i.id===id);if(i)i.ok=i.ok===false}
+  save();render()});
 $('#fRec').addEventListener('submit',e=>{e.preventDefault();const v=pnum($('#rVal').value);if(!v||!S.sel)return;
   (S.realiz[S.sel]=S.realiz[S.sel]||[]).push({id:uid(),conta:$('#rConta').value.trim(),valor:v});$('#rVal').value='';$('#rConta').value='';save();render();$('#rConta').focus()});
 function renderProv(d){
